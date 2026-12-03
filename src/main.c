@@ -280,7 +280,7 @@ static void geometry(int w,int h,int dw,int dh,SnesDisplayViewport *out) {
 static int event(const SDL_Event *ev) {
   if(controls) {
     FzeroLocalControlsEvent(controls,ev);
-    if(ev->type==SDL_KEYDOWN && ev->key.keysym.sym==SDLK_ESCAPE) {FzeroLocalControlsBack(controls);return 1;}
+    if(ev->type==SDL_KEYDOWN && SNESRECOMP_SDL_EVENT_KEY(*ev)==SDLK_ESCAPE) {FzeroLocalControlsBack(controls);return 1;}
   }
   return 0;
 }
