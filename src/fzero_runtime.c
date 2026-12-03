@@ -18,6 +18,7 @@
  */
 
 #include "fzero_runtime.h"
+#include "fzero_host_policy.h"
 #include "../tests/fzero_local_teleport.h"
 #include "fzero_renderer.h"
 #include "fzero_deluxe.h"
@@ -548,6 +549,7 @@ static void hdma_write_bus(void *context, uint8_t reg, uint8_t value) {
 }
 
 void FzeroDrawPpuFrame(void) {
+  if(s_menu_audio_only && !FzeroOnlineEnabled())return;
   if(FzeroLocalSession() && !s_restoring_local_assets) {if(!s_deferred_presentation)FzeroPresent(1);return;}
   const bool capture = FzeroLocalEnabled() || s_viewport.enhanced || s_hd_scale || s_gpu_hd || getenv("FZERO_CAPTURE_FRAME") != NULL ||
                        getenv("FZERO_CAPTURE_FRAMES") != NULL;
@@ -985,8 +987,11 @@ static const FzeroStateTrailer kFzeroStateTrailer = {
     kFzeroStateMagic, kFzeroStateVersion};
 
 static const char *fzero_snapshot_identity(void) {
-  return FzeroOnlineEnabled()?"fzero-online-v4":FzeroLocalEnabled()?"fzero-local-v3":NULL;
+  static char identity[32];
+  snprintf(identity,sizeof(identity),"%s-%u",SNESRECOMP_SNAPSHOT_ID,(unsigned)FzeroStateModeCurrent());
+  return identity;
 }
+
 static bool fzero_snapshot_preflight(const void *data,size_t size) {
   if(!FzeroLocalEnabled())return true;
   FzeroStateMode mode;
@@ -1167,11 +1172,27 @@ static void fzero_on_state_loaded(uint32_t version) {
   }
 }
 
+static bool fzero_host_frame_begin(uint32_t *inputs) {
+  if(!s_online_bootstrap && !FzeroHostInputs(inputs))return false;
+  return online_frame_begin(inputs);
+}
+static void fzero_host_raster(void) {FzeroDrawPpuFrame();FzeroHostRasterDone();}
+void FzeroHostPublishField(uint8_t *field) {
+  if(!field)return;
+  const uint32_t *source=(FzeroLocalEnabled() || s_viewport.enhanced || s_hd_scale || s_gpu_hd)?
+      s_stock_pixels:(const uint32_t *)s_output_pixels;
+  size_t pitch=source==s_stock_pixels?256*4:s_output_pitch;
+  if(source)for(unsigned y=0;y<224;++y)
+    memcpy(field+y*256*4,(const uint8_t *)source+y*pitch,256*4);
+}
 static const RtlGameInfo kFzeroGameInfo = {
+    .frame_begin = fzero_host_frame_begin,
+    .snapshot_guard_identity = fzero_snapshot_identity,
+    .snapshot_preflight = fzero_snapshot_preflight,
     .title = "f_zero",
     .initialize = session_reset,
     .run_frame = run_one_frame,
-    .draw_ppu_frame = FzeroDrawPpuFrame,
+    .draw_ppu_frame = fzero_host_raster,
     .save_name_prefix = "fzero",
     .state_save_extra = fzero_state_save_extra,
     .state_load_extra = fzero_state_load_extra,
@@ -1182,7 +1203,7 @@ static const RtlGameInfo kFzeroGameInfo = {
 const RtlGameInfo *FzeroLocalGameInfo(void) {
   static RtlGameInfo local;
   local=kFzeroGameInfo;local.title="f_zero_local_2p";local.save_name_prefix="fzero-local-2p";
-  local.frame_begin=online_frame_begin;
+  local.frame_begin=fzero_host_frame_begin;
   local.snapshot_guard_identity=fzero_snapshot_identity;local.snapshot_preflight=fzero_snapshot_preflight;
   return &local;
 }

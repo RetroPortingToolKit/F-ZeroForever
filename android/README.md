@@ -40,29 +40,4 @@ and namespaced BS Deluxe native sources through the normal host pipelines.
 Set `FZERO_GEN_DIR`, `FZERO_DELUXE_GEN_DIR` and `FZERO_DELUXE_DATA_FILE` to those
 verified inputs. `SNESRECOMP_ROOT` and `RECOMP_UI_ROOT` can select worktrees.
 
-Stage content from the verified without-MSU desktop release:
-
-```
-python android/tools/stage_content.py path/to/without-msu.zip
-python android/tools/build.py --debug
-```
-
-For a signed release, keep a private JSON file outside Git with `keystore`,
-`alias`, `store_password` and `key_password`, then run:
-
-```
-python android/tools/build.py --signing path/to/private-signing.json
-```
-
-The stable signing key must be backed up privately to permit in-place updates.
-Do not use the debug keystore for release distribution. The script requires
-signing configuration before building a release. APKs are under
-`android/app/build/outputs/apk/`. Compilation is limited to two jobs, with
-one linker, and scripts impose no total-run timeout.
-
-The standalone `android/tools/test_game_files.java` exercises ROM integrity,
-header stripping, atomic replacement, archive containment, fresh defaults and
-saved-choice preservation using the JDK and optional private test ROM.
-`TouchSmokeTest` also injects two simultaneous fingers and checks the inputs
-recorded after the native game's filtering, including release of both buttons.
-It uses an isolated installed test profile with recording enabled.
+Shared Android packaging is not qualified by the desktop host migration.

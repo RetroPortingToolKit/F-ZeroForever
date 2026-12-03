@@ -1,13 +1,10 @@
 #include "fzero_local_controls.h"
-#include "fzero_gamepad.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 enum {NO_DEVICE=-2,KEYBOARD=-1,MAX_PADS=16};
-typedef struct LocalPad {SDL_GameController *handle;SDL_JoystickID id;bool start;} LocalPad;
 struct FzeroLocalControls {
-  LocalPad pads[MAX_PADS];
   FzeroVersusConfig config;
   int seat[FZERO_MAX_PLAYERS];
   int source[FZERO_MAX_PLAYERS];
@@ -40,7 +37,6 @@ void FzeroLocalControlsAssignPlayers(FzeroLocalControls *c,const int sources[],c
 }
 void FzeroLocalControlsDestroy(FzeroLocalControls *c) {
   if(!c)return;
-  for(unsigned i=0;i<MAX_PADS;++i)if(c->pads[i].handle)SDL_GameControllerClose(c->pads[i].handle);
   free(c);
 }
 void FzeroLocalControlsEvent(FzeroLocalControls *c,const SDL_Event *event) {
@@ -53,73 +49,6 @@ void FzeroLocalControlsEvent(FzeroLocalControls *c,const SDL_Event *event) {
   bool focus_lost=event->type==SDL_WINDOWEVENT && event->window.event==SDL_WINDOWEVENT_FOCUS_LOST;
 #endif
   (void)focus_lost; /* Multiplayer keeps advancing when focus changes. */
-}
-static void scan_pads(FzeroLocalControls *c) {
-  for(unsigned i=0;i<MAX_PADS;++i)if(c->pads[i].handle && !SDL_GameControllerGetAttached(c->pads[i].handle)) {
-    SDL_GameControllerClose(c->pads[i].handle);c->pads[i].handle=NULL;c->pads[i].start=false;
-    for(unsigned p=0;p<c->config.player_count;++p)if(c->seat[p]==(int)i) {
-      c->seat[p]=NO_DEVICE;c->ready[p]=false;c->input[p]=0;c->release[p]=true;
-      if(c->setup)c->page=FZERO_LOCAL_MACHINES;
-      if(FzeroLocalSession())FzeroLocalControlChanged();
-    }
-  }
-#if SNESRECOMP_SDL3
-  int count=0;SDL_JoystickID *ids=SDL_GetGamepads(&count);
-#else
-  int count=SDL_NumJoysticks();
-#endif
-  for(int n=0;n<count;++n) {
-#if SNESRECOMP_SDL3
-    SDL_JoystickID id=ids[n];
-#else
-    if(!SDL_IsGameController(n))continue;
-    SDL_JoystickID id=SDL_JoystickGetDeviceInstanceID(n);
-#endif
-    bool known=false;int slot=-1;
-    for(unsigned i=0;i<MAX_PADS;++i) {
-      if(c->pads[i].handle && c->pads[i].id==id)known=true;
-      if(!c->pads[i].handle && slot<0)slot=(int)i;
-    }
-    if(known || slot<0)continue;
-#if SNESRECOMP_SDL3
-    SDL_GameController *pad=SDL_OpenGamepad(id);
-#else
-    SDL_GameController *pad=SDL_GameControllerOpen(n);
-#endif
-    if(pad)c->pads[slot]=(LocalPad){pad,id,false};
-  }
-#if SNESRECOMP_SDL3
-  SDL_free(ids);
-#endif
-  c->scan=false;
-  if(c->assigned)for(unsigned p=0;p<c->config.player_count;++p)if(c->source[p]==1 && c->seat[p]==NO_DEVICE) {
-    c->seat[p]=KEYBOARD;c->release[p]=true;
-  }
-  /* Reserve the launcher's actual devices before filling GUID-only waiting
-   * seats. Two controllers of the same model must not exchange players. */
-  if(c->assigned)for(unsigned pass=0;pass<2;++pass)
-  for(unsigned p=0;p<c->config.player_count;++p)if(c->source[p]==2 && c->seat[p]==NO_DEVICE) {
-    if(!pass && !c->instance[p])continue;
-    for(unsigned i=0;i<MAX_PADS;++i)if(c->pads[i].handle) {
-      bool used=false;for(unsigned other=0;other<c->config.player_count;++other)if(c->seat[other]==(int)i)used=true;
-      if(used)continue;
-      char guid[40];
-#if SNESRECOMP_SDL3
-      SDL_GUIDToString(SDL_GetJoystickGUID(SDL_GetGamepadJoystick(c->pads[i].handle)),guid,sizeof(guid));
-#else
-      SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(SDL_GameControllerGetJoystick(c->pads[i].handle)),guid,sizeof(guid));
-#endif
-      if(c->guid[p][0] && SDL_strcasecmp(guid,c->guid[p]))continue;
-      if(!pass && (uint32_t)c->pads[i].id+1!=c->instance[p])continue;
-      c->seat[p]=(int)i;c->release[p]=true;break;
-    }
-  }
-}
-static void join(FzeroLocalControls *c,int device) {
-  for(unsigned p=0;p<c->config.player_count;++p)if(c->seat[p]==device)return;
-  for(unsigned p=0;p<c->config.player_count;++p)if(c->seat[p]==NO_DEVICE) {
-    c->seat[p]=device;c->ready[p]=false;c->release[p]=true;break;
-  }
 }
 static unsigned menu_tag(void) {
   const FzeroVersusSnapshot *s=FzeroLocalSession()?FzeroVersusCompleted(FzeroLocalSession()):NULL;
@@ -160,18 +89,18 @@ static unsigned setup_back(FzeroLocalControls *c) {
   else {release_inputs(c);return FZERO_LOCAL_MAIN;}
   release_inputs(c);return 0;
 }
-unsigned FzeroLocalControlsUpdateKeyboards(FzeroLocalControls *c,const uint32_t keyboards[FZERO_MAX_PLAYERS]) {
-  if(!c || !keyboards)return 0;
-  uint32_t keyboard=keyboards[FzeroLocalControlsKeyboardPlayer(c)];
+unsigned FzeroLocalControlsUpdatePads(FzeroLocalControls *c,const uint16_t inputs[FZERO_MAX_PLAYERS],unsigned connected) {
+  if(!c || !inputs)return 0;
   ++c->menu_ticks;
   if(!c->setup && FzeroLocalSession())c->config=FzeroLocalConfig();
-  if(c->scan)scan_pads(c);
-  if((keyboard&8) && !(c->keyboard&8))join(c,KEYBOARD);
-  c->keyboard=keyboard;
-  for(unsigned i=0;i<MAX_PADS;++i)if(c->pads[i].handle) {
-    bool start=SDL_GameControllerGetButton(c->pads[i].handle,SDL_CONTROLLER_BUTTON_START)!=0;
-    if(start && !c->pads[i].start)join(c,(int)i);
-    c->pads[i].start=start;
+  for(unsigned p=0;p<c->config.player_count;++p) {
+    bool live=(connected&(1u<<p))!=0;
+    if(live && c->seat[p]==NO_DEVICE) {c->seat[p]=(int)p;c->release[p]=true;}
+    if(!live && c->seat[p]!=NO_DEVICE) {
+      c->seat[p]=NO_DEVICE;c->ready[p]=false;c->input[p]=0;c->release[p]=true;
+      if(c->setup)c->page=FZERO_LOCAL_MACHINES;
+      if(FzeroLocalSession())FzeroLocalControlChanged();
+    }
   }
   unsigned tag=menu_tag();
   if(tag!=c->menu_tag) {c->menu_tag=tag;FzeroLocalSetMenuSelection(0);}
@@ -184,7 +113,7 @@ unsigned FzeroLocalControlsUpdateKeyboards(FzeroLocalControls *c,const uint32_t 
   }
   for(unsigned p=0;p<c->config.player_count;++p) {
     int device=c->seat[p];
-    uint32_t held=device==KEYBOARD?keyboards[p]:device>=0?FzeroGamepadReadPlayer(c->pads[device].handle,p):0;
+    uint32_t held=device!=NO_DEVICE?inputs[p]:0;
     if(c->release[p]) {if(!held)c->release[p]=false;held=0;}
     uint32_t pressed=held&~c->previous[p];c->previous[p]=held;c->input[p]=held;
     if(c->setup) {
@@ -256,6 +185,11 @@ unsigned FzeroLocalControlsUpdateKeyboards(FzeroLocalControls *c,const uint32_t 
     if(c->page==FZERO_LOCAL_MACHINES) {c->page=FZERO_LOCAL_CUP;release_inputs(c);}
   }
   return 0;
+}
+unsigned FzeroLocalControlsUpdateKeyboards(FzeroLocalControls *c,const uint32_t keyboards[FZERO_MAX_PLAYERS]) {
+  uint16_t inputs[FZERO_MAX_PLAYERS];
+  for(unsigned p=0;p<FZERO_MAX_PLAYERS;++p)inputs[p]=(uint16_t)keyboards[p];
+  return FzeroLocalControlsUpdatePads(c,inputs,(1u<<FZERO_MAX_PLAYERS)-1);
 }
 /* Compatibility entry point: one supplied key word may intentionally drive
  * every explicitly configured keyboard seat. Automatic joining remains one seat. */

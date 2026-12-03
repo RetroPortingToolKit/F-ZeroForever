@@ -28,3 +28,7 @@ void FzeroLocalControlsDraw(const FzeroLocalControls *controls,uint32_t *pixels,
 void FzeroLocalControlsInputs(const FzeroLocalControls *controls,uint16_t inputs[FZERO_MAX_PLAYERS]);
 
 void FzeroLocalControlsAssignPlayers(FzeroLocalControls *controls,const int sources[],const char guids[][40],const uint32_t instances[],unsigned count);
+
+/* The shared host owns devices and routing; only title menu rules live here. */
+unsigned FzeroLocalControlsUpdatePads(FzeroLocalControls *controls,
+    const uint16_t inputs[FZERO_MAX_PLAYERS],unsigned connected);
