@@ -247,6 +247,11 @@
       "source": "title",
       "path": "tools/collect_diagnostics.sh",
       "destination": "Collect diagnostics.sh"
+    },
+    {
+      "source": "title",
+      "path": "tools/collect_diagnostics.sh",
+      "destination": "Collect diagnostics.command"
     }
   ],
   "native_helpers": [
