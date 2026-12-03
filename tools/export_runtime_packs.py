@@ -61,7 +61,7 @@ def _export_pack(stock, result, base, root, exporter, priority, ident, data, nat
             tid, name, cup, slot = row.split('|')
             path = root/'courses'/f'{tid}.fzc'
             run = subprocess.run([str(exporter),str(rom),str(base.with_suffix('.layout')),slot,str(path)],
-                                 check=True, text=True, capture_output=True, timeout=60,
+                                 check=True, text=True, capture_output=True,
                                  creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
             hashes[tid] = run.stdout.strip()
             if native_resources is not None:
