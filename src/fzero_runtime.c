@@ -136,8 +136,8 @@ static uint8_t s_irq_event_count;
 
 /* The game-owned compositor handles wide output. Keep the shared PPU's
  * smaller widescreen buffers disabled. */
-bool g_ws_active = false;
-int g_ws_extra = 0;
+extern bool g_ws_active;
+extern int g_ws_extra;
 
 static bool raster_trace_enabled(void) {
   static bool initialized;
