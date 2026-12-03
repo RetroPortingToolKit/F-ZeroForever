@@ -6,6 +6,7 @@ if(ANDROID)
     set(SNESRECOMP_SDL_BACKEND SDL2 CACHE STRING "" FORCE)
     set(SNESRECOMP_HD_GPU OFF CACHE BOOL "Portable Android presenter" FORCE)
 endif()
+set(RECOMP_UI_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/recomp-ui" CACHE PATH "Shared UI checkout")
 include("${SNESRECOMP_ROOT}/cmake/SnesGame.cmake")
 if(NOT ANDROID)
     find_package(LibXml2 REQUIRED)
@@ -13,6 +14,8 @@ if(NOT ANDROID)
     find_library(GIF_LIBRARY NAMES gif REQUIRED)
     find_path(RAPIDJSON_INCLUDE_DIR rapidjson/document.h REQUIRED)
 endif()
+option(FZERO_BUILD_GAME "Build the game with private generated code" ON)
+if(FZERO_BUILD_GAME)
 snesrecomp_add_game(FZeroSNESRecomp TIER2
     SOURCES
         src/fzero_actor.c
@@ -87,6 +90,8 @@ if(ANDROID)
     target_link_libraries(FZeroSNESRecomp PRIVATE GLESv2 EGL)
     target_link_options(FZeroSNESRecomp PRIVATE "-Wl,-z,max-page-size=16384")
 endif()
+
+endif() # FZERO_BUILD_GAME
 
 # Game-owned content codecs; compilation and packaging use the engine entry.
 if(NOT ANDROID)

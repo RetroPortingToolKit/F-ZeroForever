@@ -264,6 +264,6 @@ local source captures and compares stock-width output against stock pixels.
 Raw captures are compiler-dependent diagnostics, not portable save states.
 
 `VERSION` owns the release number. Regenerate without
-`SNESRECOMP_EMIT_AOT_DENY_GATE`, build Release, and run `tools/make_release.py`.
+`SNESRECOMP_EMIT_AOT_DENY_GATE`, build Release, and run `snesrecomp/tools/package_game.py`.
 Packages contain launcher assets, runtime DLLs and notices; they exclude ROMs,
 generated C, personal settings, saves and captures.

@@ -1,4 +1,7 @@
 schema = 1
+instruction_blocks = true
+region_paced = true
+aot_resume = true
 identity_file = "rom_identity.txt"
 cfg_roots = true
 no_host_root_scan = true

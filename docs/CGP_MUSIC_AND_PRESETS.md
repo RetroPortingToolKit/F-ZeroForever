@@ -8,7 +8,7 @@ the soundtrack; `without-msu` contains no PCM/MSU payload.
 already reconciles the contributor exclusions. Historical exclusions remain
 enforced. See [the attribution report](../assets/music/CGP_ATTRIBUTION.md). Both use
 the same executable and retain MSU support. Packaging selects the variant
-with `tools/make_release.py --music bundled` or `--music external`, records it
+with `snesrecomp/tools/package_game.py --music bundled` or `--music external`, records it
 in the manifest, and prevents audio files from entering the external variant.
 All other content remains identical. The launcher detects the bundled title
 stream instead of advertising absent assets. Without the bundle, the CGP

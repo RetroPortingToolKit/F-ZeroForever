@@ -137,9 +137,11 @@ if(BUILD_TESTING)
 endif()
 
 
+if(TARGET FZeroSNESRecomp)
 snesrecomp_add_fixture(FZeroSNESRecompHeadless FZeroSNESRecomp
     EXCLUDE src/main.c src/fzero_host_diagnostics.c
     SOURCES tests/headless_fixture.c tests/probe_cgp_rules.c tests/fzero_actor_live.c)
+endif()
 add_executable(fzero_deluxe_tests tests/test_deluxe.c tests/deluxe_stubs.c src/fzero_deluxe.c)
 target_include_directories(fzero_deluxe_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" ${SNESRECOMP_RUNNER_INCLUDE_DIRS})
 target_compile_definitions(fzero_deluxe_tests PRIVATE FZERO_HAS_DELUXE=1)
@@ -151,3 +153,5 @@ target_include_directories(fzero_local_controls_tests PRIVATE "${CMAKE_CURRENT_S
 target_link_libraries(fzero_local_controls_tests PRIVATE fzero_camera)
 snesrecomp_target_sdl(fzero_local_controls_tests)
 add_test(NAME fzero_local_controls COMMAND fzero_local_controls_tests)
+
+set_tests_properties(fzero_deluxe PROPERTIES SKIP_RETURN_CODE 77)

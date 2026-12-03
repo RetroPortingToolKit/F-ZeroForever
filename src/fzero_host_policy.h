@@ -5,6 +5,7 @@
 struct SnesHostObservation;
 const FzeroVideoSettings *FzeroHostVideoSettings(void);
 FzeroViewport FzeroHostViewport(void);
+unsigned FzeroHostEffectiveScale(void);
 const char *FzeroHostDiagnosticsDirectory(void);
 int FzeroHostObservationEnabled(void);
 void FzeroHostObserve(const struct SnesHostObservation *observation);

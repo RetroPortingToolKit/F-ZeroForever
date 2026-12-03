@@ -96,7 +96,7 @@ Update `VERSION` and `CHANGELOG.md`, regenerate using the native analysis backen
 without the AOT deny gate, then configure a Release build with
 `-DSNESRECOMP_BUILD_VERSION=<version>`. Run CTest and the relevant bounded game
 checks. Commit the source before packaging so the manifest records its revision.
-Run `python tools/make_release.py --build build-release`; this resolves runtime
+Run `python snesrecomp/tools/package_game.py --build build-release`; this resolves runtime
 DLL imports and creates a fresh ROM-free ZIP and SHA-256 file in `release-stage`.
 Do not reuse or distribute a development folder containing personal ROM/config/save
 files. Publish an annotated `v<version>` tag and attach the ZIP/checksum to its

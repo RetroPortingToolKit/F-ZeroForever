@@ -73,7 +73,7 @@ void FzeroHostObserve(const SnesHostObservation *o) {
   last.controller_id=o->controller_id;last.controller_attached=o->controller_attached;
   last.controller_x=o->controller_x;last.controller_y=o->controller_y;last.controller_buttons=o->controller_buttons;
   last.output_width=o->width;last.output_height=o->height;
-  last.effective_scale=FzeroHdScale();last.source_height=FzeroFrameHeight();
+  last.effective_scale=FzeroHostEffectiveScale();last.source_height=FzeroFrameHeight();
   last.render_workers=FzeroGpuHdGridCount()?FzeroLocalWorkerCount():FzeroRendererWorkerCount();
   last.target_hz=v->fps_enabled?FzeroPresentationHz(v->fps,o->refresh_hz):FZERO_SIMULATION_HZ;
   last.refresh_hz=o->refresh_hz;last.suspended=o->paused;

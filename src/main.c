@@ -55,7 +55,8 @@ static FzeroViewport viewport;
 static uint32_t pixels[FZERO_MAX_WIDTH*2*448];
 static uint32_t *hd_pixels;
 static size_t hd_capacity;
-static unsigned hd_scale;
+static unsigned hd_scale,gpu_effective_scale;
+unsigned FzeroHostEffectiveScale(void) {return gpu_effective_scale?gpu_effective_scale:FzeroHdScale();}
 static unsigned local_players=2;
 static double present_alpha=1;
 const FzeroVideoSettings *FzeroHostVideoSettings(void) {return &g_video;}
@@ -176,7 +177,9 @@ static const RtlGameInfo *select_game(void) {
   return FzeroNetplayRequested()?FzeroLocalGameInfo():FzeroGameInfo();
 }
 static void ready(void) {
-  RtlSetMultitap(0,local_available && !FzeroNetplayRequested());
+  /* The cartridge's own menus read a standard pad. Native VS consumes all
+   * canonical host seats directly; attaching a tap here redirects auto-read
+   * to unused banks in cartridges that never select a multitap bank. */
   FzeroVsMenuConfigure(local_available);
   if(!FzeroTracksSelectSaveRoot())Die(FzeroTracksError());
   if(!FzeroMsuSelectSaveRoot())Die(FzeroMsuError());
@@ -255,6 +258,7 @@ static int present(const uint8_t *field,int w,int h,int dw,int dh,SnesDesktopPre
   return 1;
 }
 static void hd_presented(unsigned requested,unsigned effective) {
+  gpu_effective_scale=effective;
   FzeroModsNoteHdScale(requested,g_video.hd_supersample,effective?effective:FzeroHdFrame()?hd_scale:0);
 }
 static void prepare_course(void) {
