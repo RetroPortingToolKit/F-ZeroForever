@@ -27,17 +27,6 @@ Uninstalling the app removes that data, as with other Android apps.
 
 ## Build
 
-Use JDK 17, Android SDK 35, NDK 27.1.12297006 and CMake 3.22.1.
-The Gradle wrapper is 8.7 with Android Gradle Plugin 8.6.1. Native libraries
-use 16 KiB ELF alignment. Dependencies are fetched from upstream archives
-and SHA-256-checked against `sources.json`; matching SDL Java glue is taken
-directly from that pinned source tree.
-The fetch step applies the upstream SDL2 branch's Android 13+ non-exported
-receiver handling to the pinned Java HID glue.
-
-Initialize the engine/UI submodules recursively. Generate the private stock
-and namespaced BS Deluxe native sources through the normal host pipelines.
-Set `FZERO_GEN_DIR`, `FZERO_DELUXE_GEN_DIR` and `FZERO_DELUXE_DATA_FILE` to those
-verified inputs. `SNESRECOMP_ROOT` and `RECOMP_UI_ROOT` can select worktrees.
-
-Shared Android packaging is not qualified by the desktop host migration.
+The shared engine package entry currently supports Windows and Linux. Android
+source is retained, but its dependency staging and APK packaging are not wired
+to that entry and are not qualified by this migration.

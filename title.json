@@ -156,6 +156,34 @@
     {
       "path": "patches/bs-deluxe-usa.ips",
       "destination": "patches/bs-deluxe-usa.ips"
+    },
+    {
+      "path": "assets/music/CGP_ATTRIBUTION.md",
+      "destination": "music/CGP_ATTRIBUTION.md"
+    },
+    {
+      "path": "assets/music/README.md",
+      "destination": "music/README.md"
+    },
+    {
+      "path": "assets/music/astra-front.json",
+      "destination": "music/astra-front.json"
+    },
+    {
+      "path": "assets/music/astra-velocity.json",
+      "destination": "music/astra-velocity.json"
+    },
+    {
+      "path": "assets/music/cgp-menu.json",
+      "destination": "music/cgp-menu.json"
+    },
+    {
+      "path": "assets/music/cgp-pack.json",
+      "destination": "music/cgp-pack.json"
+    },
+    {
+      "path": "assets/music/cgp.json",
+      "destination": "music/cgp.json"
     }
   ],
   "native_modules": [
