@@ -376,5 +376,62 @@
         }
       ]
     }
-  ]
+  ],
+  "program_name": "F-Zero Forever",
+  "generated_content": {
+    "entry": "tools/bundled_courses.py",
+    "inputs": [
+      "tools",
+      "assets/track-packs",
+      "assets/music",
+      "examples/huckmine"
+    ],
+    "outputs": [
+      "mods/packs",
+      "mods/.bundled-packs.json",
+      "mods/BS-Deluxe-credits.txt",
+      "CREDITS.txt"
+    ],
+    "variants": [
+      "with-msu",
+      "without-msu"
+    ],
+    "build_default": "without-msu",
+    "release_default": "with-msu",
+    "licensed_media": [
+      "mods/packs/*/music/*.pcm"
+    ],
+    "external_inputs": [
+      {
+        "id": "bs-deluxe",
+        "description": "BS F-Zero Deluxe.zip (original archive; credits only)",
+        "sha256": "86b39e75186b68f8ff2a848cd7d42b66366720aad7d1fdabea2c3735ba4f3cda",
+        "variants": [
+          "with-msu",
+          "without-msu"
+        ]
+      },
+      {
+        "id": "cgp",
+        "description": "F-Zero CGP P1 MSU PCPORT.zip",
+        "variants": [
+          "with-msu"
+        ],
+        "sha256": "6917ab1887094e4dd84328e7044c8a9a3f76a1b1b24c04bbecca9dcebe0590aa"
+      },
+      {
+        "id": "astra-velocity",
+        "description": "F-Zero Astra Velocity (CGP) P3.zip",
+        "variants": [
+          "with-msu"
+        ],
+        "sha256": "d6e458e573a1ee358e946718964f9bd3cabe057be7baac8c6e862e50e530e9d9"
+      }
+    ]
+  },
+  "android": {
+    "project": "android",
+    "sources": "android/sources.json",
+    "signing_prefix": "FZERO"
+  }
 }

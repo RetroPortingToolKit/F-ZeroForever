@@ -173,6 +173,12 @@ void FzeroDiagnosticsEnd(FzeroDiagnosticStage stage, uint64_t start) {
   Timing *t = &timings[stage]; t->ticks += elapsed; ++t->calls;
   if (elapsed > t->maximum) t->maximum = elapsed;
 }
+void FzeroDiagnosticsDuration(FzeroDiagnosticStage stage,double seconds) {
+  if(!log_file || seconds<0 || stage>=FZERO_DIAG_STAGE_COUNT)return;
+  uint64_t elapsed=(uint64_t)(seconds*(double)frequency);
+  Timing *t=&timings[stage];t->ticks+=elapsed;++t->calls;
+  if(elapsed>t->maximum)t->maximum=elapsed;
+}
 void FzeroDiagnosticsPresented(void) {
   if (!log_file) return;
   uint64_t now = SDL_GetPerformanceCounter();

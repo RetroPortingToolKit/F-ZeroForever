@@ -273,7 +273,7 @@ bool FzeroTracksPrepare(uint8_t **rom, size_t *size, bool deluxe, const char *de
   if (FzeroTracksStateActive()) {
     /* The canonical native interrupt module remains selected. Resource
      * callbacks run at the same loader sites for every imported pack. */
-    interp_bridge_set_scheduler_aot_policy(0);
+    interp_bridge_set_scheduler_aot_policy(-1);
     /* Snapshot indices depend on both resource bytes and stable IDs/order.
      * Hash only initialized manifest records, never a pointer or file path. */
     uint8_t hashes[CP_PACKS * 32 + 73] = {0};

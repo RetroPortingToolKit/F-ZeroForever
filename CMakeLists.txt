@@ -1,10 +1,12 @@
-cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.20)
 project(FZeroSNESRecomp LANGUAGES C CXX)
+set(SNESRECOMP_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/snesrecomp" CACHE PATH "Shared engine checkout")
 if(ANDROID)
     include(android/dependencies.cmake)
     set(SNESRECOMP_SDL_BACKEND SDL2 CACHE STRING "" FORCE)
+    set(SNESRECOMP_HD_GPU OFF CACHE BOOL "Portable Android presenter" FORCE)
 endif()
-include("${CMAKE_CURRENT_SOURCE_DIR}/snesrecomp/cmake/SnesGame.cmake")
+include("${SNESRECOMP_ROOT}/cmake/SnesGame.cmake")
 if(NOT ANDROID)
     find_package(LibXml2 REQUIRED)
     find_package(PNG REQUIRED)
@@ -69,12 +71,13 @@ snesrecomp_add_game(FZeroSNESRecomp TIER2
         src/fzero_vs_menu.c
         src/main.c
         src/fzero_hd_layout.c
+        src/fzero_host_diagnostics.c
 
     LIBRARIES LibXml2::LibXml2 PNG::PNG ${GIF_LIBRARY}
     INCLUDE_DIRECTORIES "${RAPIDJSON_INCLUDE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/recomp-ui/src"
     DEFINITIONS RECOMP_DEFAULT_KEY_L=SDL_SCANCODE_D RECOMP_DEFAULT_KEY_R=SDL_SCANCODE_C
         RECOMP_UI_DEFAULT_REWIND_KEY="R" RECOMP_UI_DEFAULT_RENDERER_KEY=""
-    IDENTITY_SOURCES src/main.c src/fzero_capture.c src/fzero_netplay.c src/fzero_runtime.c)
+    IDENTITY_SOURCES src/main.c src/fzero_capture.c src/fzero_netplay.c src/fzero_runtime.c src/fzero_host_diagnostics.c)
 target_compile_features(FZeroSNESRecomp PRIVATE cxx_std_20)
 snesrecomp_target_data_packs(FZeroSNESRecomp)
 snesrecomp_target_content_packs(FZeroSNESRecomp)
@@ -102,4 +105,10 @@ if(NOT ANDROID)
     add_executable(FZeroInspectPacks tools/inspect_packs.c)
     target_link_libraries(FZeroExportCourses PRIVATE fzero_content_tools)
     target_link_libraries(FZeroInspectPacks PRIVATE fzero_content_tools)
+endif()
+
+option(BUILD_TESTING "Build existing title fixtures" OFF)
+if(BUILD_TESTING AND NOT ANDROID)
+    enable_testing()
+    include(tests/CMakeLists.txt)
 endif()

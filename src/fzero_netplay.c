@@ -35,9 +35,13 @@ static int validate_launch(void *ctx,const RecompLauncherCNetplayLaunch *l) {
   return 1;
 }
 static void fill_caps(void *ctx,const RecompLauncherCSettings *settings,RNetLobbyMatchCaps *caps) {
-  (void)ctx;(void)settings;caps->rollback=1;
+  (void)ctx;(void)settings;caps->rollback=1;caps->input_delay=2;
 }
 static void configure_hooks(RecompNetplayHostHooks *h) {
+  static char lobby_version[32];
+  snprintf(lobby_version,sizeof(lobby_version),"fzero-vs12-%.20s",FZERO_REPLAY_BUILD_ID);
+  h->game_version=lobby_version;h->default_lobby_name="F-Zero Forever VS";
+  h->lan_registry_path="fzero-netplay-lan.txt";
   static const RecompNetplaySessionVariant variants[]={{0,"4:3"},{1,"16:9"},{2,"21:9"}};
   h->max_players=h->netplay_max_players=h->lan_max_players=4;
   h->slot_policy=RECOMP_NETPLAY_SLOTS_HOST_FIRST;h->input_player=RECOMP_NETPLAY_INPUT_AUTO;
@@ -57,6 +61,7 @@ int FzeroNetplayConfigure(SnesNetplayConfig *cfg,int lobby,int variant,char *rea
     snprintf(reason,cap,"F-Zero requires 2-4 players, rollback and a supported viewport");return 0;
   }
   if(!from_lobby && cfg->slot_count>2 && cfg->local_slot==0) {cfg->transport_host=1;cfg->peer_hostport[0]=0;}
+  cfg->input_delay=cfg->input_delay<2?2:cfg->input_delay;
   configuration=*cfg;FzeroNetplayModsMode(true);return 1;
 }
 static uint32_t hash(const void *p,size_t n) {return crc32_final(crc32_update(CRC32_INIT,p,n));}

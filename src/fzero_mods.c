@@ -29,7 +29,7 @@ static const char *const descriptions[] = {
   "Choose the presentation rate independently of widescreen and game speed.",
   "Add Blue Thunder, Luna Bomber, Green Amazone and Fire Scorpion. Independent of the selected courses: use them with stock, original BS or CGP tracks.",
   "Render the track at higher resolution with smoother scanline geometry. Works independently of widescreen and presentation FPS.",
-  "Record hardware, active video settings and frame timings in the diagnostics folder beside the game (beside the AppImage on Linux). Off by default. Enable, play through a slowdown, then attach the newest performance JSONL file to your report. Logs stay on your machine; no ROM or save data is included.",
+  "Record hardware, active video settings and frame timings in the diagnostics folder beside the game (beside the game on Linux). Off by default. Enable, play through a slowdown, then attach the newest performance JSONL file to your report. Logs stay on your machine; no ROM or save data is included.",
   "Add the ten original BS courses in two leagues. Enabling this turns off Community Grand Prix, which includes corrected versions of these courses. BS vehicles have their own switch."
 };
 static const FzeroRule menu_rules[] = {
@@ -336,7 +336,7 @@ static int choice_get(void *ctx, const char *package, const char *feature,
   if (identity(package, feature) == 2 && !strcmp(option, "fps") && index < 8) value = rates[index];
   if (!value) return 0;
   memset(out, 0, sizeof(*out)); COPY(out->value, value);
-  COPY(out->label, !strcmp(value, "Fit") ? "Fit to window" : value);
+  COPY(out->label, !strcmp(value, "Fit") ? "Fit to screen" : value);
   return 1;
 }
 static int enable(void *ctx, const char *package, const char *feature, int enabled) {

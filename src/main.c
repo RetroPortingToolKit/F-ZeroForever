@@ -15,6 +15,8 @@
 #include "snes_runahead.h"
 #include "fzero_build.h"
 #include "fzero_runtime.h"
+#include "fzero_renderer.h"
+#include "host_report.h"
 #include "fzero_mods.h"
 #include "fzero_tracks.h"
 #include "fzero_packs.h"
@@ -45,7 +47,7 @@ extern void FzeroAndroidCommands(int *,int *);
 static FzeroVideoSettings g_video;
 static const char *kVideoConfig="fzero-video.ini";
 static char video_path[2048],rom_path[2048];
-static bool music_enabled,local_available,title_picker,first_frame=true;
+static bool music_enabled=true,local_available,title_picker,first_frame=true;
 static bool force_local,force_stock,preparing_course;
 static FzeroLocalControls *controls;
 static FzeroVersusConfig local_config={0,{0,1,2,3},2};
@@ -56,6 +58,14 @@ static size_t hd_capacity;
 static unsigned hd_scale;
 static unsigned local_players=2;
 static double present_alpha=1;
+const FzeroVideoSettings *FzeroHostVideoSettings(void) {return &g_video;}
+FzeroViewport FzeroHostViewport(void) {return viewport;}
+static bool begin_capture(void) {
+  bool ok=FzeroCaptureStart(g_video.crash_replay,FzeroHostDiagnosticsDirectory(),&g_video);
+  if(ok)FzeroHostCaptureMetadata();
+  return ok;
+}
+
 void FzeroHdLayoutShutdown(void);
 int FzeroHdLayoutCompose(struct SnesHdGpu *,unsigned,unsigned,unsigned,int,struct SnesHdGpuImage *);
 static int soundtrack_count(void *ctx) {
@@ -112,6 +122,7 @@ static const RecompLauncherCModProvider *mods(void) {
   return FzeroModsProvider(&g_video,kVideoConfig,FzeroMsuHasInstalledMusic());
 }
 static void launcher(RecompLauncherCGameInfo *info,RecompLauncherCSettings *settings) {
+  settings->msu1_enabled=music_enabled;
   info->msu1_managed=1;info->managed_music=&soundtrack_provider;
   info->msu1_note="Missing course music uses the original SNES soundtrack.";
   info->custom_content=FzeroContentProvider("mods",".");
@@ -122,7 +133,10 @@ static void launcher(RecompLauncherCGameInfo *info,RecompLauncherCSettings *sett
 #endif
 }
 static void launcher_closed(RecompLauncherCSettings *settings) {
-  (void)FzeroContentShutdown();music_enabled=settings->msu1_enabled!=0;
+  (void)FzeroContentShutdown();
+  bool chosen=settings->msu1_enabled!=0;
+  if(chosen!=music_enabled)g_config_dirty=true;
+  music_enabled=chosen;
 }
 static int prepare_rom(uint8_t **rom,size_t *size,const char *path) {
   if(*size==0x80200) {memmove(*rom,*rom+512,*size-512);*size-=512;}
@@ -143,9 +157,19 @@ static int prepare_rom(uint8_t **rom,size_t *size,const char *path) {
   if(local_available && !FzeroLocalModeInit(*rom,*size,path,deluxe,music,cgp))return 0;
   FzeroGameplaySettings rules=FzeroNetplayRequested()?(FzeroGameplaySettings){0}:g_video.gameplay;
   FzeroGameplayConfigure(&rules,FzeroNetplayRequested()?false:g_video.bs_deluxe,g_video.bs_tracks);
+  size_t stock_size=*size;uint8_t *stock_copy=malloc(stock_size);
+  if(!stock_copy)return 0;memcpy(stock_copy,*rom,stock_size);
   if(!FzeroTracksPrepare(rom,size,FzeroNetplayRequested()?false:g_video.bs_deluxe,deluxe)) {
-    fprintf(stderr,"[fzero] %s\n",FzeroTracksError());return 0;
+    fprintf(stderr,"[fzero] %s; %s; starting stock\n",FzeroTracksError(),FzeroDeluxeError());
+    if(FzeroNetplayRequested()){free(stock_copy);return 0;}
+    free(*rom);*rom=stock_copy;*size=stock_size;stock_copy=NULL;
+    g_video.bs_deluxe=false;g_video.bs_tracks=false;
+    rules=(FzeroGameplaySettings){0};
+    g_video.gameplay=rules; /* Session fallback; preserve the saved preferences. */
+    FzeroGameplayConfigure(&rules,false,false);
+    if(!FzeroTracksPrepare(rom,size,false,deluxe))return 0;
   }
+  free(stock_copy);
   return 1;
 }
 static const RtlGameInfo *select_game(void) {
@@ -166,7 +190,7 @@ static SpcPlayer *create_spc(void) {
   static SpcPlayer player={.initialize=spc_initialize,.upload=spc_upload};
   if(!FzeroCalloutsConfigure(g_video.lap_callouts,g_video.lap_boost_wav,g_video.final_lap_wav,
       g_video.lap_boost_second_lap_only,g_video.finish_wav)) fprintf(stderr,"[fzero] Callout WAV unavailable\n");
-  if(!FzeroCaptureStart(g_video.crash_replay,"diagnostics",&g_video))fprintf(stderr,"[fzero] Recording unavailable\n");
+  if(!begin_capture())fprintf(stderr,"[fzero] Recording unavailable\n");
   return &player;
 }
 static void before(void) {
@@ -180,7 +204,7 @@ static void stop(void) {
   (void)FzeroContentShutdown();FzeroNetplayStop();
   FzeroLocalControlsDestroy(controls);controls=NULL;
   FzeroLocalModeShutdown();FzeroCalloutsShutdown();
-  FzeroHdLayoutShutdown();FzeroSetMode7Hd(0,NULL,0);free(hd_pixels);hd_pixels=NULL;
+  FzeroRendererShutdown();FzeroHdLayoutShutdown();FzeroSetMode7Hd(0,NULL,0);free(hd_pixels);hd_pixels=NULL;
 }
 static void prepare(int dw,int dh,int *w,int *h) {
   bool split=controls || (FzeroLocalEnabled()&&!FzeroOnlineEnabled());
@@ -194,6 +218,7 @@ static void prepare(int dw,int dh,int *w,int *h) {
 #if !defined(__ANDROID__) && !SNESRECOMP_SDL_GLES2_ONLY
   gpu=g_video.hd_mode7 && g_config.output_method==kOutputMethod_OpenGL;
 #endif
+  FzeroRendererSetSupersample(g_video.hd_supersample);
   FzeroSetGpuHd(gpu);
   unsigned scale=g_video.hd_mode7?g_video.hd_scale:1;
   if(scale>FZERO_HD_SCALE_MAX)scale=FZERO_HD_SCALE_MAX;
@@ -293,7 +318,7 @@ bool FzeroHostInputs(uint32_t *word) {
       if(!title_picker && !FzeroLocalModeReturn())Die("Cannot return to the title");
       RtlApuUnlock();
       title_picker=false;FzeroLocalControlsDestroy(controls);controls=NULL;
-      (void)FzeroCaptureStart(g_video.crash_replay,"diagnostics",&g_video);
+      (void)begin_capture();
       *word=0;return true;
     }
     if(action&FZERO_LOCAL_CHANGE) {
@@ -311,7 +336,7 @@ bool FzeroHostInputs(uint32_t *word) {
       if(!ok)Die("Cannot start selected VS race");title_picker=false;
       prepare_course();RtlApuUnlock();
       debug_server_set_ram(g_snes->ram,0x20000);
-      (void)FzeroCaptureStart(g_video.crash_replay,"diagnostics",&g_video);
+      (void)begin_capture();
     }
     local_players=FzeroVersusPlayers(FzeroLocalControlsConfig(controls));
     FzeroLocalControlsInputs(controls,pads);
@@ -346,6 +371,8 @@ void FzeroHostRasterDone(void) {
 }
 static void publish(uint8_t *field,unsigned frame) {(void)frame;FzeroHostPublishField(field);}
 int main(int argc,char **argv) {
+  static const SnesConfigBinding music_binding={"Sound","Msu1Enabled",SNES_CONFIG_BOOL,&music_enabled};
+  ConfigSetBindings(&music_binding,1);
 #ifdef __ANDROID__
   FzeroAndroidPrepare();
 #endif
@@ -362,9 +389,11 @@ int main(int argc,char **argv) {
     .expected_crc32_hex=SNESRECOMP_ROM_EXPECTED_CRC32,.game_id=SNESRECOMP_ROM_GAME_ID,
     .build_version=SNESRECOMP_BUILD_VERSION,.game_info=FzeroGameInfo(),.num_players=4,
     .env_prefix="FZERO",.sram_path="saves/save.srm",.debug_port=4377,
-    .run_ahead_unsupported=1,.frame_blend_unsupported=1,
-    .widescreen_supported=1,.shader_supported=1,.msu1_supported=1,.state_menu_hotkeys=1,.rewind_settings=1,
+    .present_hd=1,.run_ahead_unsupported=1,.frame_blend_unsupported=1,
+    .shader_supported=1,.msu1_supported=1,.state_menu_hotkeys=1,.rewind_settings=1,
     .after_config=configure,.mods_provider=mods,.configure_launcher_settings=launcher,.launcher_closed=launcher_closed,
+    .host_observation_enabled=FzeroHostObservationEnabled,.host_observation=FzeroHostObserve,
+    .netplay_peer_timeout_ms=10000,
     .prepare_rom=prepare_rom,.select_game_info=select_game,.on_machine_ready=ready,.on_reset=reset,.on_shutdown=stop,
     .create_spc_player=create_spc,.before_run_frame=before,.after_run_frame=after,
     .prepare_frame=prepare,.begin_sim_frame=begin_raster,.present_frame=present,

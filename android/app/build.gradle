@@ -3,7 +3,7 @@ plugins { id 'com.android.application' }
 def gameVersion = file('../../VERSION').text.trim()
 def nativeArgs = ['-DANDROID_STL=c++_static', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON',
                   '-DBUILD_TESTING=OFF', '-DCMAKE_BUILD_TYPE=Release']
-['SNESRECOMP_ROOT','RECOMP_UI_ROOT','FZERO_GEN_DIR','FZERO_DELUXE_GEN_DIR','FZERO_DELUXE_DATA_FILE',
+['SNESRECOMP_ROOT','RECOMP_UI_ROOT','SNESRECOMP_GENERATED_DIR','SNESRECOMP_NATIVE_MODULES_DIR','SNESRECOMP_ANDROID_DEPENDENCIES',
  'SNESRECOMP_RECOMP_NET_ROOT','SNESRECOMP_RBENGINE_ROOT','Python3_EXECUTABLE'].each { name ->
     if (System.getenv(name)) nativeArgs.add('-D' + name + '=' + System.getenv(name).replace('\\','/'))
 }
@@ -27,7 +27,7 @@ android {
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     externalNativeBuild { cmake { path '../../CMakeLists.txt'; version '3.22.1' } }
-    sourceSets.main.java.srcDir '../external/SDL/android-project/app/src/main/java'
+    sourceSets.main.java.srcDir System.getenv('SNESRECOMP_ANDROID_DEPENDENCIES') + '/SDL/android-project/app/src/main/java'
     signingConfigs {
         release {
             if (System.getenv('FZERO_KEYSTORE')) {

@@ -42,6 +42,7 @@ bool FzeroDiagnosticsStart(bool enabled, const char *directory,
                            const FzeroDiagnosticSession *session);
 uint64_t FzeroDiagnosticsBegin(void);
 void FzeroDiagnosticsEnd(FzeroDiagnosticStage stage, uint64_t start);
+void FzeroDiagnosticsDuration(FzeroDiagnosticStage stage, double seconds);
 void FzeroDiagnosticsPresented(void);
 void FzeroDiagnosticsEvent(const char *event, int detail);
 void FzeroDiagnosticsSample(const FzeroDiagnosticFrame *frame, bool final);
