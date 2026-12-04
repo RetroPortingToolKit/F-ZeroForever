@@ -22,6 +22,7 @@
 #include "fzero_packs.h"
 #include "fzero_content_ui.h"
 #include "fzero_gameplay.h"
+#include "fzero_patch_data.h"
 #include "fzero_vehicles.h"
 #include "fzero_deluxe.h"
 #include "fzero_msu.h"
@@ -177,6 +178,7 @@ static void prepare_content(const char *path) {
 #endif
 static int prepare_rom(uint8_t **rom,size_t *size,const char *path) {
   if(*size==0x80200) {memmove(*rom,*rom+512,*size-512);*size-=512;}
+  if(!FzeroGameplayPreparePatchData(*rom,*size))return 0;
   snprintf(rom_path,sizeof(rom_path),"%s",path);
   local_available=g_video.local_two_player || FzeroNetplayRequested();
   const char *deluxe=getenv("FZERO_DELUXE_DATA");
