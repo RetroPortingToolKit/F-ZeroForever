@@ -322,7 +322,7 @@ int queueImport(const std::string &source, const std::string &stock,
         if (result.plain_editor_project)
           detail +=
               " This editor project uses standard F-Zero rules. Special rules "
-              "need an author-provided pack; see mods/CONVERSION.md.";
+              "are supplied by compatible custom packs.";
         if (!refreshed)
           detail += " Reopen the launcher to refresh the content list.";
         copy(context.status.detail, detail);

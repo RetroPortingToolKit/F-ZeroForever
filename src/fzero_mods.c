@@ -29,7 +29,7 @@ static const char *const descriptions[] = {
   "Choose the presentation rate independently of widescreen and game speed.",
   "Add Blue Thunder, Luna Bomber, Green Amazone and Fire Scorpion. Independent of the selected courses: use them with stock, original BS or CGP tracks.",
   "Render the track at higher resolution with smoother scanline geometry. Works independently of widescreen and presentation FPS.",
-  "Record hardware, active video settings and frame timings in the diagnostics folder beside the game (beside the game on Linux). Off by default. Enable, play through a slowdown, then attach the newest performance JSONL file to your report. Logs stay on your machine; no ROM or save data is included.",
+  "Record hardware, active video settings and frame timings in the diagnostics folder beside the game (beside the AppImage on Linux). Off by default. Enable, play through a slowdown, then attach the newest performance JSONL file to your report. Logs stay on your machine; no ROM or save data is included.",
   "Add the ten original BS courses in two leagues. Enabling this turns off Community Grand Prix, which includes corrected versions of these courses. BS vehicles have their own switch."
 };
 static const FzeroRule menu_rules[] = {
@@ -57,7 +57,7 @@ static const char fps_description[] =
 static const char crash_description[] =
   "Automatically keep recent inputs and checkpoints in diagnostics beside the game. "
   "Enabled by default for testing, including online play and existing installations. "
-  "After reproducing a problem, quit and run Collect diagnostics.cmd to make a report ZIP. "
+  "After reproducing a problem, quit and use Collect diagnostics beside the game to make a report ZIP. "
   "Stays local; includes game memory and save data, never a ROM file. "
   "Restart after changing this setting.";
 static const char records_description[] =

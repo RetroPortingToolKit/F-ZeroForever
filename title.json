@@ -42,8 +42,8 @@
       "destination": "track-packs/astra-front.ini"
     },
     {
-      "path": "assets/track-packs/astra-front.ips",
-      "destination": "track-packs/astra-front.ips"
+      "path": "assets/track-packs/astra-front.bps",
+      "destination": "track-packs/astra-front.bps"
     },
     {
       "path": "assets/track-packs/astra-front.layout",
@@ -54,8 +54,8 @@
       "destination": "track-packs/astra-velocity.ini"
     },
     {
-      "path": "assets/track-packs/astra-velocity.ips",
-      "destination": "track-packs/astra-velocity.ips"
+      "path": "assets/track-packs/astra-velocity.bps",
+      "destination": "track-packs/astra-velocity.bps"
     },
     {
       "path": "assets/track-packs/astra-velocity.layout",
@@ -66,8 +66,8 @@
       "destination": "track-packs/bower-league.ini"
     },
     {
-      "path": "assets/track-packs/bower-league.ips",
-      "destination": "track-packs/bower-league.ips"
+      "path": "assets/track-packs/bower-league.bps",
+      "destination": "track-packs/bower-league.bps"
     },
     {
       "path": "assets/track-packs/bower-league.layout",
@@ -78,8 +78,8 @@
       "destination": "track-packs/cgp.ini"
     },
     {
-      "path": "assets/track-packs/cgp.ips",
-      "destination": "track-packs/cgp.ips"
+      "path": "assets/track-packs/cgp.bps",
+      "destination": "track-packs/cgp.bps"
     },
     {
       "path": "assets/track-packs/cgp.layout",
@@ -98,8 +98,8 @@
       "destination": "track-packs/max-league.ini"
     },
     {
-      "path": "assets/track-packs/max-league.ips",
-      "destination": "track-packs/max-league.ips"
+      "path": "assets/track-packs/max-league.bps",
+      "destination": "track-packs/max-league.bps"
     },
     {
       "path": "assets/track-packs/max-league.layout",
@@ -154,8 +154,8 @@
       "destination": "vehicle-packs/cgp-p3.ips"
     },
     {
-      "path": "patches/bs-deluxe-usa.ips",
-      "destination": "patches/bs-deluxe-usa.ips"
+      "path": "patches/bs-deluxe-usa.bps",
+      "destination": "patches/bs-deluxe-usa.bps"
     },
     {
       "path": "assets/music/CGP_ATTRIBUTION.md",
@@ -184,6 +184,10 @@
     {
       "path": "assets/music/cgp.json",
       "destination": "music/cgp.json"
+    },
+    {
+      "path": "assets/track-packs/BS-Deluxe-credits.txt",
+      "destination": "track-packs/BS-Deluxe-credits.txt"
     }
   ],
   "native_modules": [
@@ -378,6 +382,46 @@
           "source": "engine",
           "path": "tools/data_pack.py",
           "destination": "snesrecomp/tools/data_pack.py"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/bower-league.bps",
+          "destination": "assets/track-packs/bower-league.bps"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/cgp.bps",
+          "destination": "assets/track-packs/cgp.bps"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/max-league.bps",
+          "destination": "assets/track-packs/max-league.bps"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/astra-velocity.bps",
+          "destination": "assets/track-packs/astra-velocity.bps"
+        },
+        {
+          "source": "title",
+          "path": "assets/music/astra-front.json",
+          "destination": "assets/music/astra-front.json"
+        },
+        {
+          "source": "title",
+          "path": "assets/music/astra-velocity.json",
+          "destination": "assets/music/astra-velocity.json"
+        },
+        {
+          "source": "title",
+          "path": "assets/music/cgp-pack.json",
+          "destination": "assets/music/cgp-pack.json"
+        },
+        {
+          "source": "title",
+          "path": "assets/music/cgp.json",
+          "destination": "assets/music/cgp.json"
         }
       ]
     }
@@ -392,8 +436,7 @@
       "examples/huckmine"
     ],
     "outputs": [
-      "mods/packs",
-      "mods/.bundled-packs.json",
+      "mods/bundled-music",
       "mods/BS-Deluxe-credits.txt",
       "CREDITS.txt"
     ],
@@ -404,18 +447,9 @@
     "build_default": "without-msu",
     "release_default": "with-msu",
     "licensed_media": [
-      "mods/packs/*/music/*.pcm"
+      "mods/bundled-music/*/*.pcm"
     ],
     "external_inputs": [
-      {
-        "id": "bs-deluxe",
-        "description": "BS F-Zero Deluxe.zip (original archive; credits only)",
-        "sha256": "86b39e75186b68f8ff2a848cd7d42b66366720aad7d1fdabea2c3735ba4f3cda",
-        "variants": [
-          "with-msu",
-          "without-msu"
-        ]
-      },
       {
         "id": "cgp",
         "description": "F-Zero CGP P1 MSU PCPORT.zip",
@@ -438,5 +472,9 @@
     "project": "android",
     "sources": "android/sources.json",
     "signing_prefix": "FZERO"
-  }
+  },
+  "forbid": [
+    "mods/packs/*/courses/*.fzc",
+    "mods/packs/.cache/**"
+  ]
 }

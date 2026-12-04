@@ -36,6 +36,7 @@
 #include "fzero_host_policy.h"
 #include "fzero_netplay.h"
 #include "fzero_netplay_mods.h"
+#include "fzero_machine.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -49,6 +50,15 @@ static const char *kVideoConfig="fzero-video.ini";
 static char video_path[2048],rom_path[2048];
 static bool music_enabled=true,local_available,title_picker,first_frame=true;
 static bool force_local,force_stock,preparing_course;
+static bool explicit_players;
+static char helpers_dir[2048];
+static const char default_config[]=
+  "[Graphics]\nWindowScale = 3\nFullscreen = 0\n"
+  "[Sound]\nAudioFreq = 32040\nAudioChannels = 2\nAudioSamples = 512\nMsu1Enabled = 1\n"
+  "[GamepadMap]\nGamepadDeadzone = 8192\n"
+  "[Rewind]\nEnabled = 1\nDepth = 50\nInterval = 15\n"
+  "[KeyMap]\nRewind = R\nToggleRenderer = None\nSaveStateMenu = F7\n"
+  "Load = F1,F2,F3,F4,F5,F6,F11,F12,F9,F10\n";
 static FzeroLocalControls *controls;
 static FzeroVersusConfig local_config={0,{0,1,2,3},2};
 static FzeroViewport viewport;
@@ -109,13 +119,16 @@ static int content_changed(void *ctx, const char *id, int action) {
 }
 
 static void configure(void) {
+  if(!snesrecomp_install_dir_path("",helpers_dir,sizeof(helpers_dir)))
+    snprintf(helpers_dir,sizeof(helpers_dir),".");
   const char *custom=getenv("FZERO_VIDEO_CONFIG");
   if(custom && *custom) kVideoConfig=custom;
   else if(snesrecomp_exe_dir_path("fzero-video.ini",video_path,sizeof(video_path))) kVideoConfig=video_path;
   if(!FzeroVideoLoad(&g_video,kVideoConfig)) fprintf(stderr,"[fzero] Invalid video fields use defaults\n");
   if(force_stock) FzeroVideoStock(&g_video);
   if(force_local)g_video.local_two_player=true;
-  local_config.player_count=(uint8_t)g_video.local_players;local_players=g_video.local_players;
+  if(!explicit_players)local_config.player_count=(uint8_t)g_video.local_players;
+  local_players=local_config.player_count;
   const char *root=getenv("FZERO_TRACK_PACKS");
   if(!FzeroTracksInit(root?root:"mods/track-packs",true)) Die(FzeroTracksError());
 }
@@ -126,7 +139,7 @@ static void launcher(RecompLauncherCGameInfo *info,RecompLauncherCSettings *sett
   settings->msu1_enabled=music_enabled;
   info->msu1_managed=1;info->managed_music=&soundtrack_provider;
   info->msu1_note="Missing course music uses the original SNES soundtrack.";
-  info->custom_content=FzeroContentProvider("mods",".");
+  info->custom_content=FzeroContentProvider("mods",helpers_dir);
   FzeroContentSetChangeCallback(content_changed,settings);
 #if defined(SNES_HAS_LOBBY_CLIENT)
   info->mods=FzeroNetplayMods(info->mods);
@@ -140,27 +153,34 @@ static void launcher_closed(RecompLauncherCSettings *settings) {
   music_enabled=chosen;
 }
 static int prepare_rom(uint8_t **rom,size_t *size,const char *path) {
+  char reason[512]={0};
+  if(!FzeroPrepareBundledCourses(path,"mods",helpers_dir,reason,sizeof(reason))) {
+    fprintf(stderr,"%s\n",reason);return 0;
+  }
+  const char *registry=getenv("FZERO_TRACK_PACKS");
+  if(!FzeroTracksInit(registry?registry:"mods/track-packs",true))return 0;
   if(*size==0x80200) {memmove(*rom,*rom+512,*size-512);*size-=512;}
   snprintf(rom_path,sizeof(rom_path),"%s",path);
   local_available=g_video.local_two_player || FzeroNetplayRequested();
   const char *deluxe=getenv("FZERO_DELUXE_DATA");
-  if(!deluxe || !*deluxe)deluxe="assets/patches/bs-deluxe-usa.ips";
+  if(!deluxe || !*deluxe)deluxe="assets/patches/bs-deluxe-usa.bps";
   const char *music=getenv("SNESRECOMP_MSU1");
   if(!music || !*music || !strcmp(music,"auto"))music=music_enabled?"mods/packs/installed-music":"";
   bool cgp=*music && strcmp(music,"off") && strcmp(music,"0") && !FzeroMsuHasLegacyPatch(music);
   g_video.gameplay.enabled&=~(1u<<FZERO_RULE_MSU);
   if(cgp)g_video.gameplay.enabled|=1u<<FZERO_RULE_MSU;
-  if(!(FzeroNetplayRequested()?FzeroMsuConfigureVersus(music,cgp,path):FzeroMsuConfigure(music,cgp,path))) {
+  bool versus=FzeroNetplayRequested() || force_local;
+  if(!(versus?FzeroMsuConfigureVersus(music,cgp,path):FzeroMsuConfigure(music,cgp,path))) {
     fprintf(stderr,"[fzero-msu1] %s; using SNES music\n",FzeroMsuError());
     (void)FzeroMsuConfigure("",false,path);music="";cgp=false;
     g_video.gameplay.enabled&=~(1u<<FZERO_RULE_MSU);
   }
   if(local_available && !FzeroLocalModeInit(*rom,*size,path,deluxe,music,cgp))return 0;
-  FzeroGameplaySettings rules=FzeroNetplayRequested()?(FzeroGameplaySettings){0}:g_video.gameplay;
-  FzeroGameplayConfigure(&rules,FzeroNetplayRequested()?false:g_video.bs_deluxe,g_video.bs_tracks);
+  FzeroGameplaySettings rules=versus?(FzeroGameplaySettings){0}:g_video.gameplay;
+  FzeroGameplayConfigure(&rules,versus?false:g_video.bs_deluxe,versus?false:g_video.bs_tracks);
   size_t stock_size=*size;uint8_t *stock_copy=malloc(stock_size);
   if(!stock_copy)return 0;memcpy(stock_copy,*rom,stock_size);
-  if(!FzeroTracksPrepare(rom,size,FzeroNetplayRequested()?false:g_video.bs_deluxe,deluxe)) {
+  if(!FzeroTracksPrepare(rom,size,versus?false:g_video.bs_deluxe,deluxe)) {
     fprintf(stderr,"[fzero] %s; %s; starting stock\n",FzeroTracksError(),FzeroDeluxeError());
     if(FzeroNetplayRequested()){free(stock_copy);return 0;}
     free(*rom);*rom=stock_copy;*size=stock_size;stock_copy=NULL;
@@ -174,13 +194,18 @@ static int prepare_rom(uint8_t **rom,size_t *size,const char *path) {
   return 1;
 }
 static const RtlGameInfo *select_game(void) {
-  return FzeroNetplayRequested()?FzeroLocalGameInfo():FzeroGameInfo();
+  return FzeroNetplayRequested() || force_local ? FzeroLocalGameInfo():FzeroGameInfo();
 }
 static void ready(void) {
   /* The cartridge's own menus read a standard pad. Native VS consumes all
    * canonical host seats directly; attaching a tap here redirects auto-read
    * to unused banks in cartridges that never select a multitap bank. */
   FzeroVsMenuConfigure(local_available);
+  if(force_local) {
+    if(!FzeroLocalConfigure(local_config) || !FzeroLocalSelectSaveRoot())Die("Cannot start the selected local race");
+    controls=FzeroLocalControlsCreate(local_config,getenv("FZERO_TEST_LOCAL_READY")!=NULL);
+    if(!controls)Die("Cannot open local race selection");
+  }
   if(!FzeroTracksSelectSaveRoot())Die(FzeroTracksError());
   if(!FzeroMsuSelectSaveRoot())Die(FzeroMsuError());
   FzeroSetDeferredPresentation(true);
@@ -200,6 +225,7 @@ static void before(void) {
   if(first_frame) {first_frame=false;if(!FzeroCaptureReplayLoad())Die("Incompatible diagnostic checkpoint");}
 }
 static void reset(void) {
+  FzeroTracksSavesFinish();
   if(controls)FzeroLocalControlsLoaded(controls);
 }
 static void stop(void) {
@@ -282,6 +308,20 @@ static void geometry(int w,int h,int dw,int dh,SnesDisplayViewport *out) {
   *out=SnesDisplayAspect_FitViewport(ratio,dw,dh);
 }
 static int event(const SDL_Event *ev) {
+  if(ev->type==SDL_KEYDOWN && !ev->key.repeat && (SNESRECOMP_SDL_EVENT_MOD(*ev)&KMOD_CTRL) &&
+      (SNESRECOMP_SDL_EVENT_KEY(*ev)==SDLK_F6 || SNESRECOMP_SDL_EVENT_KEY(*ev)==SDLK_F7)) {
+    if(FzeroNetplayRequested())return 1;
+    if(SNESRECOMP_SDL_EVENT_KEY(*ev)==SDLK_F6) {
+      if(!g_video.enhanced){g_video.enhanced=true;g_video.aspect=FZERO_ASPECT_16_9;}
+      else if(g_video.aspect==FZERO_ASPECT_FIT)g_video.enhanced=false;
+      else g_video.aspect++;
+    } else {
+      static const unsigned rates[]={0,60,90,120,144,165,240,360};g_video.fps_enabled=true;
+      for(unsigned i=0;i<8;++i)if(g_video.fps==rates[i]){g_video.fps=rates[(i+1)%8];break;}
+    }
+    if(!FzeroVideoSave(&g_video,kVideoConfig))fprintf(stderr,"Unable to save video settings\n");
+    snesrecomp_desktop_request_clock_reset();return 1;
+  }
   if(controls) {
     FzeroLocalControlsEvent(controls,ev);
     if(ev->type==SDL_KEYDOWN && SNESRECOMP_SDL_EVENT_KEY(*ev)==SDLK_ESCAPE) {FzeroLocalControlsBack(controls);return 1;}
@@ -374,20 +414,48 @@ void FzeroHostRasterDone(void) {
   if(FzeroCaptureReplayFailed()) {snesrecomp_request_exit();}
 }
 static void publish(uint8_t *field,unsigned frame) {(void)frame;FzeroHostPublishField(field);}
+static int quick_state_allowed(void) {return !FzeroLocalEnabled();}
 int main(int argc,char **argv) {
-  static const SnesConfigBinding music_binding={"Sound","Msu1Enabled",SNES_CONFIG_BOOL,&music_enabled};
-  ConfigSetBindings(&music_binding,1);
+  static const char *const quick_labels[]={"Quick save","Quick load"};
+  static const SnesConfigBinding bindings[]={
+    {"Sound","Msu1Enabled",SNES_CONFIG_BOOL,&music_enabled},
+    {"SaveStates","QuickSaveKey",SNES_CONFIG_INT,&g_config.input_action_key[0]},
+    {"SaveStates","QuickLoadKey",SNES_CONFIG_INT,&g_config.input_action_key[1]},
+    {"SaveStates","QuickSavePad",SNES_CONFIG_INT,&g_config.input_action_pad[0]},
+    {"SaveStates","QuickLoadPad",SNES_CONFIG_INT,&g_config.input_action_pad[1]},
+  };
+  ConfigSetBindings(bindings,5);
 #ifdef __ANDROID__
   FzeroAndroidPrepare();
 #endif
   int kept=1;
   for(int i=1;i<argc;++i) {
-    if(!strcmp(argv[i],"--local-two-player"))force_local=true;
+    if(!strcmp(argv[i],"--local-two-player") || !strcmp(argv[i],"--local-2p"))force_local=true;
+    else if(!strcmp(argv[i],"--players") || !strcmp(argv[i],"--course") ||
+        (!strncmp(argv[i],"--p",3) && argv[i][3]>='1' && argv[i][3]<='4' && !strcmp(argv[i]+4,"-machine"))) {
+      const char *option=argv[i];
+      if(i+1>=argc){fprintf(stderr,"%s requires a number\n",option);return 2;}
+      char *end;unsigned long value=strtoul(argv[++i],&end,10);
+      if(!argv[i][0] || *end){fprintf(stderr,"Invalid value for %s\n",option);return 2;}
+      if(!strcmp(option,"--players")) {
+        if(value<2 || value>4){fprintf(stderr,"Choose 2, 3 or 4 players\n");return 2;}
+        explicit_players=true;force_local=true;local_config.player_count=(uint8_t)value;
+      } else if(!strcmp(option,"--course")) {
+        if(value>=UINT16_MAX){fprintf(stderr,"Invalid course\n");return 2;}local_config.course=(uint16_t)value;
+      } else {
+        if(value>=FZERO_MACHINE_COUNT){fprintf(stderr,"Invalid machine\n");return 2;}
+        local_config.machine[option[3]-'1']=(uint8_t)value;
+      }
+    } else if(!strcmp(argv[i],"--profile-mode7") || !strcmp(argv[i],"--compare-mode7")) {
+      fprintf(stderr,"The private Mode 7 profiling modes are retired. Use Diagnostics in Mods for a gameplay report.\n");return 2;
+    }
     else if(!strcmp(argv[i],"--stock"))force_stock=true;
     else argv[kept++]=argv[i];
   }
   argc=kept;argv[argc]=NULL;
   const SnesDesktopHostGame game={
+    .default_config_ini=default_config,
+    .input_action_labels=quick_labels,.input_action_count=2,.quick_state_actions=1,.quick_state_allowed=quick_state_allowed,
     .display_name="F-Zero Forever",.window_title="F-Zero Forever",.launcher_title="F-Zero Forever",
     .region="USA",.rom_file=SNESRECOMP_ROM_FILE,.expected_sha256_hex=SNESRECOMP_ROM_EXPECTED_SHA256,
     .expected_crc32_hex=SNESRECOMP_ROM_EXPECTED_CRC32,.game_id=SNESRECOMP_ROM_GAME_ID,

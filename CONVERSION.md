@@ -233,15 +233,11 @@ import. The helper contains only the converter, Pillow and reviewed descriptors,
 credits, title patches and the preserved Huckmine example; it contains no ROM
 or audio recordings.
 
-Build it with Python, Pillow and PyInstaller installed:
+The shared build entry produces the standalone helper and native exporters from
+this title's committed declarations and pinned requirements. Use the source
+build command in the README; no separate converter build step is needed.
 
-```powershell
-./tools/build_convert_course_content.ps1 -Python path/to/python.exe `
-  -EngineRoot path/to/populated/snesrecomp
-```
-
-The result is `build-content-converter/FZeroConvertContent.exe`. Checkout scripts
-also use `SNESRECOMP_ROOT` when the shared-engine submodule is elsewhere. Native
+Native
 conversion can later call `FzeroCourseLayoutRead`, `FzeroCourseExtract` and
 `FzeroCourseFileWrite` directly; the standalone helper currently supplies the
 editable-project reconstruction and native round-trip validation.

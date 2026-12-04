@@ -1,4 +1,6 @@
 #include "fzero_content_import.h"
+#include "content_helper.h"
+#include <cstdio>
 #include "data_pack.h"
 #include "data_pack_io.hpp"
 #include "fzero_packs.h"
@@ -398,25 +400,7 @@ void wrapRaw(const fs::path &root, const fs::path &fzm,
   e["payload"]["sha256"].SetString(digest.c_str(), e.GetAllocator());
   writeJson(root / "pack.json", e);
 }
-#ifdef _WIN32
-std::wstring quote(const std::wstring &s) {
-  std::wstring out = L"\"";
-  unsigned slashes = 0;
-  for (wchar_t c : s) {
-    if (c == L'\\') {
-      ++slashes;
-      continue;
-    }
-    out.append(slashes * (c == L'"' ? 2 : 1), L'\\');
-    slashes = 0;
-    if (c == L'"')
-      out += L'\\';
-    out += c;
-  }
-  out.append(slashes * 2, L'\\');
-  return out + L'"';
-}
-#endif
+
 // Helper executables carry the host's executable suffix.
 fs::path helperPath(const fs::path &helpers, const char *name) {
 #ifdef _WIN32
@@ -426,88 +410,18 @@ fs::path helperPath(const fs::path &helpers, const char *name) {
 #endif
 }
 // Run a helper from `cwd` with stdout and stderr captured in `log`. Returns its
-// exit status; a helper still running after ten minutes is killed and reports 1.
+// exit status; the shared runner waits for completion without a wall-time cutoff.
 int runHelper(const fs::path &exe, const std::vector<fs::path> &args,
               const fs::path &cwd, const fs::path &log) {
-  constexpr unsigned timeoutMs = 10 * 60 * 1000;
-#ifdef _WIN32
-  std::wstring cmd = quote(exe.wstring());
-  for (auto &arg : args)
-    cmd += L" " + quote(arg.wstring());
-  SECURITY_ATTRIBUTES security{sizeof(security), nullptr, TRUE};
-  HANDLE output =
-      CreateFileW(log.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &security,
-                  CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-  need(output != INVALID_HANDLE_VALUE, "Cannot create conversion log.");
-  STARTUPINFOW startup{};
-  startup.cb = sizeof(startup);
-  startup.dwFlags = STARTF_USESTDHANDLES;
-  startup.hStdOutput = output;
-  startup.hStdError = output;
-  PROCESS_INFORMATION process{};
-  BOOL started = CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, TRUE,
-                                CREATE_NO_WINDOW, nullptr, cwd.c_str(),
-                                &startup, &process);
-  CloseHandle(output);
-  need(started != 0, "Cannot start the conversion tool.");
-  CloseHandle(process.hThread);
-  DWORD waited = WaitForSingleObject(process.hProcess, timeoutMs);
-  DWORD code = 1;
-  if (waited == WAIT_TIMEOUT)
-    TerminateProcess(process.hProcess, 1);
-  GetExitCodeProcess(process.hProcess, &code);
-  CloseHandle(process.hProcess);
-  return (int)code;
-#else
-  // Build argv before fork: the child may only make async-signal-safe calls.
-  std::vector<std::string> storage{exe.string()};
-  for (auto &arg : args)
-    storage.push_back(arg.string());
-  std::vector<char *> argv;
-  for (auto &arg : storage)
-    argv.push_back(arg.data());
-  argv.push_back(nullptr);
-  std::string directory = cwd.string();
-  int output = open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-  need(output >= 0, "Cannot create conversion log.");
-  pid_t child = fork();
-  if (child == 0) {
-    // dup2 clears close-on-exec on the duplicated descriptors only.
-    if (dup2(output, STDOUT_FILENO) < 0 || dup2(output, STDERR_FILENO) < 0 ||
-        chdir(directory.c_str()) != 0)
-      _exit(127);
-    execv(argv[0], argv.data());
-    _exit(127);
-  }
-  close(output);
-  need(child > 0, "Cannot start the conversion tool.");
-  int status = 0;
-  auto deadline =
-      std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
-  for (;;) {
-    pid_t done = waitpid(child, &status, WNOHANG);
-    if (done == child)
-      break;
-    if (done < 0 && errno != EINTR)
-      return 1;
-    if (std::chrono::steady_clock::now() >= deadline) {
-      kill(child, SIGKILL);
-      while (waitpid(child, &status, 0) < 0 && errno == EINTR) {
-      }
-      return 1;
-    }
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  }
-  return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
-#endif
+  return snesrecomp::RunContentHelper(exe,args,cwd,log);
 }
+
 void convert(const fs::path &source, const fs::path &stock,
              const fs::path &helpers, const fs::path &out,
              const fs::path &reports, const fs::path &answers) {
   auto exe = helperPath(helpers, "FZeroConvertContent");
   need(fs::is_regular_file(exe),
-       "Patch conversion tools are not installed in this build. See "
-       "mods/CONVERSION.md for the conversion steps.");
+       "Content preparation is missing from this download. Extract the complete download and try again.");
   need(fs::is_regular_file(stock),
        "Select your original F-Zero game file on the main page first, then "
        "import the patch.");
@@ -548,7 +462,7 @@ void convert(const fs::path &source, const fs::path &stock,
       message += "\n" + bytes.substr(0, 400);
     }
     message += "\nDetails: " + reports.string() +
-               "\nSee mods/CONVERSION.md for the next steps.";
+               "\nOpen Custom Content to choose your original files for the next steps.";
     if (code == 3 && fs::is_regular_file(reports / "conversion-report.json"))
       throw FzeroContentNeedsInput(
           "Review the detected courses before importing.",
@@ -1038,8 +952,7 @@ FzeroContentImport(const fs::path &input, const fs::path &modsInput,
                        "F-Zero Forever music pack containing pack.json.");
       need(projects.size() == 1,
            "Choose a ZIP or folder with one FZEdit project, or a pack that "
-           "includes pack.json. Multiple projects need explicit league/order "
-           "metadata; see mods/CONVERSION.md.");
+           "includes pack.json. For several projects, choose a pack with its courses already grouped into leagues.");
       auto relative = fs::relative(projects.front(), unpacked);
       fs::rename(unpacked, candidate);
       wrapRaw(candidate, candidate / relative, displayName);
@@ -1126,4 +1039,23 @@ FzeroContentImport(const fs::path &input, const fs::path &modsInput,
           musicValues["music_action"] == "enable",
           musicSummary,
           std::move(prepared)};
+}
+
+extern "C" int FzeroPrepareBundledCourses(const char *stock, const char *mods,
+        const char *helpers, char *reason, size_t capacity) {
+  try {
+    const fs::path directory=fs::absolute(fs::u8path(helpers));
+    const fs::path destination=fs::absolute(fs::u8path(mods));
+    fs::create_directories(destination);
+    const fs::path helper=helperPath(directory,"FZeroConvertContent");
+    need(fs::is_regular_file(helper),"Content preparation is missing. Extract the complete download and try again.");
+    const std::vector<fs::path> arguments={"--prepare-bundled","--stock",fs::absolute(fs::u8path(stock)),
+        "--mods",destination,"--helpers-dir",directory};
+    need(runHelper(helper,arguments,directory,destination/"bundled-preparation.log")==0,
+         "Unable to prepare the included courses from the selected game image.");
+    return 1;
+  } catch (const std::exception &error) {
+    if(reason && capacity)std::snprintf(reason,capacity,"%s",error.what());
+    return 0;
+  }
 }

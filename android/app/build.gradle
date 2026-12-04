@@ -1,6 +1,7 @@
 plugins { id 'com.android.application' }
 
-def gameVersion = file('../../VERSION').text.trim()
+def titleRoot = System.getenv('SNESRECOMP_TITLE_ROOT') ?: file('../..').absolutePath
+def gameVersion = file(titleRoot + '/VERSION').text.trim()
 def nativeArgs = ['-DANDROID_STL=c++_static', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON',
                   '-DBUILD_TESTING=OFF', '-DCMAKE_BUILD_TYPE=Release']
 ['SNESRECOMP_ROOT','RECOMP_UI_ROOT','SNESRECOMP_GENERATED_DIR','SNESRECOMP_NATIVE_MODULES_DIR','SNESRECOMP_ANDROID_DEPENDENCIES',
@@ -26,7 +27,7 @@ android {
         } }
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
-    externalNativeBuild { cmake { path '../../CMakeLists.txt'; version '3.22.1' } }
+    externalNativeBuild { cmake { path titleRoot + '/CMakeLists.txt'; version '3.22.1' } }
     sourceSets.main.java.srcDir System.getenv('SNESRECOMP_ANDROID_DEPENDENCIES') + '/SDL/android-project/app/src/main/java'
     signingConfigs {
         release {

@@ -2,13 +2,13 @@
 
 ## Before you start
 
-Run `bash tools/bootstrap.sh`. It syncs and initializes the pinned
+Run `git submodule update --init --recursive` to initialize the pinned
 `snesrecomp/` and `recomp-ui/` submodules and fails loudly if either is
 at the wrong revision. The gitlinks in this repository *are* the
 dependency pins — there is no separate SHA to keep in sync.
 
 You need a legally obtained *F-Zero (USA)* ROM staged as `fzero.sfc` at
-the repo root before anything will build. `tools/regen.sh` verifies its
+the repo root before anything will build. the engine generation entry verifies its
 SHA-256 and refuses to run on anything else.
 
 ## Ground rules
