@@ -2,13 +2,13 @@
 
 ## Before you start
 
-Run `bash tools/bootstrap.sh`. It syncs and initializes the pinned
+Run `git submodule update --init --recursive` to initialize the pinned
 `snesrecomp/` and `recomp-ui/` submodules and fails loudly if either is
 at the wrong revision. The gitlinks in this repository *are* the
 dependency pins — there is no separate SHA to keep in sync.
 
 You need a legally obtained *F-Zero (USA)* ROM staged as `fzero.sfc` at
-the repo root before anything will build. `tools/regen.sh` verifies its
+the repo root before anything will build. the engine generation entry verifies its
 SHA-256 and refuses to run on anything else.
 
 ## Ground rules
@@ -96,7 +96,7 @@ Update `VERSION` and `CHANGELOG.md`, regenerate using the native analysis backen
 without the AOT deny gate, then configure a Release build with
 `-DSNESRECOMP_BUILD_VERSION=<version>`. Run CTest and the relevant bounded game
 checks. Commit the source before packaging so the manifest records its revision.
-Run `python tools/make_release.py --build build-release`; this resolves runtime
+Run `python snesrecomp/tools/package_game.py --build build-release`; this resolves runtime
 DLL imports and creates a fresh ROM-free ZIP and SHA-256 file in `release-stage`.
 Do not reuse or distribute a development folder containing personal ROM/config/save
 files. Publish an annotated `v<version>` tag and attach the ZIP/checksum to its

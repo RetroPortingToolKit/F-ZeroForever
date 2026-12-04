@@ -1354,6 +1354,17 @@ def convert(source, out, *, stock=None, exporter=None, inspector=None, patch_mem
 
 
 def main(argv=None):
+    import sys
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == '--prepare-bundled':
+        included = argparse.ArgumentParser(description='Prepare included courses from the selected original image')
+        included.add_argument('--stock', required=True, type=Path)
+        included.add_argument('--mods', required=True, type=Path)
+        included.add_argument('--helpers-dir', required=True, type=Path)
+        args = included.parse_args(argv[1:])
+        from bundled_runtime import prepare
+        print(json.dumps(prepare(args.stock, args.mods, args.helpers_dir), sort_keys=True))
+        return 0
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
     parser.add_argument('--out', required=True, type=Path, help='new final pack/report directory')

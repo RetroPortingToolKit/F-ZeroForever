@@ -7,3 +7,6 @@
 void FzeroModsNoteHdScale(unsigned requested, unsigned samples, unsigned effective);
 const RecompLauncherCModProvider *FzeroModsProvider(FzeroVideoSettings *settings,
                                                    const char *path, bool bundled_music);
+
+/* Plain per-pack preparation notices shown by the existing Mods catalog. */
+void FzeroModsNotePreparation(const char *notice);

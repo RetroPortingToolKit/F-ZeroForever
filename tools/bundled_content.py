@@ -5,6 +5,7 @@ labels these packs as included and the importer reserves their IDs.
 """
 import argparse
 import json
+import uuid
 from pathlib import Path
 
 BUNDLED_PACK_IDS = ('bower-league', 'cgp', 'max-league', 'astra-velocity')
@@ -19,8 +20,9 @@ def write_index(mods, packs):
         raise ValueError('Duplicate included pack IDs')
     mods = Path(mods)
     mods.mkdir(parents=True, exist_ok=True)
-    (mods / '.bundled-packs.json').write_text(
-        json.dumps({'format': 1, 'packs': entries}, indent=2) + '\n', encoding='utf-8')
+    pending=mods/('.bundled-packs-'+uuid.uuid4().hex+'.json')
+    pending.write_text(json.dumps({'format': 1, 'packs': entries}, indent=2)+'\n',encoding='utf-8')
+    pending.replace(mods/'.bundled-packs.json')
 
 
 if __name__ == '__main__':

@@ -149,31 +149,22 @@ Bindings are customizable. For save slots, shaders, HD Mode 7, music, and config
 ```bash
 git clone --recurse-submodules https://github.com/retroportingtoolkit/FZeroSNESRecomp.git
 cd FZeroSNESRecomp
-bash tools/bootstrap.sh
+git submodule update --init --recursive
 ```
 
-Source builds require a clean **F-Zero (USA)** ROM at `fzero.sfc` and the upstream
-**BS F-Zero Deluxe v1.1 patch ZIP**. Use the complete ZIP from the authors’
-[Deluxe v1.1 release](https://archive.org/details/bs_f-zero_deluxe_v1.1).
+Source builds use the engine entry from a recursive checkout and the original
+**F-Zero (USA)** image. The shared recipe generates both stock and BS Deluxe
+native modules, applies the committed permissioned patch in memory and builds
+the content importer from source. It never rewrites the input image.
 
-Generate both native modules before running a platform build script.
-
-```bash
-bash tools/regen.sh
-python tools/regen_bs_deluxe.py --archive "bs_f-zero_deluxe_v1.1.zip"
+```sh
+python snesrecomp/tools/build_game.py --title . --rom /path/to/fzero.sfc --build-dir /path/to/build --cache /path/to/cache --profile quick --jobs 2
 ```
 
-Then build and test with your platform's script:
-
-| Platform | Command |
-| --- | --- |
-| Windows (MSYS2 MinGW) | `powershell -File tools\build-windows.ps1` |
-| Linux | `bash tools/build-linux.sh` |
-| macOS | `bash tools/build-macos.sh` |
-
-Each script checks its dependencies and leaves a runnable build in `build-release-<platform>`; add `--packs DIR` to stage player releases. Plain CMake works too: `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build`.
-
-The regeneration script verifies the ROM before generating source. ROMs, generated files, saves, captures, and builds stay out of git.
+Use `snesrecomp/tools/package_game.py --help` for the shared release entry.
+Generated code, helper binaries, caches and captures belong outside the checkout.
+This migration is source-only; desktop release qualification follows integration.
+Android source remains present; shared Android packaging is not qualified here.
 
 [Build and validation instructions →](docs/BUILDING.md) · [Contributing →](CONTRIBUTING.md) · [Conversion notes →](CONVERSION.md)
 
@@ -206,3 +197,22 @@ Built with **[SNESRecomp](https://github.com/RetroPortingToolKit/snesrecomp)**, 
 Project code is licensed under the [MIT License](LICENSE), © 2026 Matthew Stanley. Bundled dependencies retain their own licenses, included under `licenses/` in releases. BS F-Zero Deluxe content is included with its authors' permission and is not covered by the project's MIT license.
 
 *F-Zero belongs to Nintendo. No game ROM is distributed with this project.*
+
+BS Deluxe attribution is committed; no BS archive is needed to build. Release packaging uses
+`--content-variant with-msu` with the reviewed `cgp` and `astra-velocity` source
+archives, or `--content-variant without-msu`. `--package-only` makes the second
+edition from the same verified compiled release, without rebuilding.
+
+Existing Android builds use `snesrecomp/tools/build_android.py`; it prepares
+generated modules and pinned native sources and accepts a hash-verified
+without-MSU desktop package. Existing macOS and Linux AppImage packaging use
+the shared packager (`--appimage` on Linux). The game file keeps the product
+name **F-Zero Forever** on each desktop platform.
+
+Existing native-domain fixtures remain opt-in with `BUILD_TESTING=ON`.
+`FZERO_BUILD_GAME=OFF` keeps the ROM-free units available. Device routing and
+global hotkeys are covered by the shared host; local menu tests consume its
+canonical seats. The headless domain fixture is a test-only target linked to
+the real engine host, not a second shipping launcher.
+
+Included course data is prepared automatically on first Play from the original image selected in the launcher. Releases carry community patches, recordings and credits; no extracted cartridge tiles, palettes or courses are included. Ctrl+F6 cycles the view; Ctrl+F7 cycles presentation rates. Quick save/load bindings are available in Controls.

@@ -264,8 +264,8 @@ The existing `build/CMakeCache.txt` records these private local prerequisites:
 | --- | --- |
 | `SNESRECOMP_ROOT` | `F:/Projects/snesrecomp/_wt-fzero-diagnostics-engine` |
 | `RECOMP_UI_ROOT` | `F:/Projects/snesrecomp/_wt-recomp-ui-fzero-quick` |
-| `FZERO_GEN_DIR` | `F:/Projects/snesrecomp/_wt-fzero-track-packs/captures/upstream-073/stock/gen` |
-| `FZERO_DELUXE_GEN_DIR` | `F:/Projects/snesrecomp/_wt-fzero-track-packs/captures/upstream-073/deluxe/gen` |
+| `SNESRECOMP_GENERATED_DIR` | `F:/Projects/snesrecomp/_wt-fzero-track-packs/captures/upstream-073/stock/gen` |
+| `SNESRECOMP_NATIVE_MODULES_DIR` | `F:/Projects/snesrecomp/_wt-fzero-track-packs/captures/upstream-073/deluxe/gen` |
 | `FZERO_DELUXE_DATA_FILE` | `F:/Projects/snesrecomp/FZeroRecomp/captures/bs-deluxe/mods/bs-deluxe.dat` |
 | `FZERO_PACK_SOURCE` | `F:/Projects/snesrecomp/_wt-fzero-track-packs/captures/reconstructed-projects-03/packs` |
 
@@ -288,7 +288,7 @@ environment prefixes and only explicitly selects dummy audio in desktop mode;
 ensure new or reused launch paths honor muting. Never manufacture physics,
 collision, or lap results by writing the expected outcome into guest RAM.
 
-`tools/build-linux.sh` is a starting point for Linux, but currently expects
+`snesrecomp/tools/build_game.py` is a starting point for Linux, but currently expects
 local submodule directories and default generated-source paths. Supply the
 correct pinned checkouts/resources in the Linux workspace; do not assume this
 Windows worktree can run the script unchanged. Use WSL or the established Linux

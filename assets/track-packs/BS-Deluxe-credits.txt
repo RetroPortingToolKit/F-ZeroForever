@@ -1,0 +1,23 @@
+BS F-Zero Deluxe 1.1 — credits and provenance
+
+Source: readme.txt, dated March 29, 2025, from the original
+BS F-Zero Deluxe.zip archive (release 1.1).
+Archive SHA-256: 86b39e75186b68f8ff2a848cd7d42b66366720aad7d1fdabea2c3735ba4f3cda
+
+Modding staff:
+  Catador — technical quality assurance
+  Guy Perfect — programming and course recovery
+  Porthor — course/graphics assistance and community management
+  Power Panda — graphics recovery, cover and manual
+
+Quality assurance:
+  ALEJANDRO, augitesoul, HammerGuy, Kenorland91, MKDSmaster91,
+  Roy's Gaming Garret, TheRedMenace
+
+Original broadcast recordings: kukun kun.
+In memory of Matthew Green, author of Press The Buttons.
+
+Licence: BS F-Zero Deluxe remains its authors' work, included with permission
+from GuyPerfect, Porthor and PowerPanda as recorded in this project's README.
+It is not covered by F-Zero Forever's MIT licence. This attribution file
+contains no game data; the original retail image is supplied by the player.

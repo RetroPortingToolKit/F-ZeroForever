@@ -1,0 +1,480 @@
+{
+  "executable": "FZeroSNESRecomp",
+  "name": "F-Zero Forever",
+  "players": 4,
+  "identity": "rom_identity.txt",
+  "mods": "NONE",
+  "widescreen": true,
+  "netplay": true,
+  "cfg_dir": "recomp",
+  "cover": "assets/img/boxart.tga",
+  "assets": [
+    {
+      "path": "assets/track-packs/Astra-Front-credits.txt",
+      "destination": "track-packs/Astra-Front-credits.txt"
+    },
+    {
+      "path": "assets/track-packs/Astra-Velocity-credits.txt",
+      "destination": "track-packs/Astra-Velocity-credits.txt"
+    },
+    {
+      "path": "assets/track-packs/Bower-League-credits.txt",
+      "destination": "track-packs/Bower-League-credits.txt"
+    },
+    {
+      "path": "assets/track-packs/CGP-credits.txt",
+      "destination": "track-packs/CGP-credits.txt"
+    },
+    {
+      "path": "assets/track-packs/MAX-League-credits.txt",
+      "destination": "track-packs/MAX-League-credits.txt"
+    },
+    {
+      "path": "assets/track-packs/astra-front-import.txt",
+      "destination": "track-packs/astra-front-import.txt"
+    },
+    {
+      "path": "assets/track-packs/astra-front.disabled",
+      "destination": "track-packs/astra-front.disabled"
+    },
+    {
+      "path": "assets/track-packs/astra-front.ini",
+      "destination": "track-packs/astra-front.ini"
+    },
+    {
+      "path": "assets/track-packs/astra-front.bps",
+      "destination": "track-packs/astra-front.bps"
+    },
+    {
+      "path": "assets/track-packs/astra-front.layout",
+      "destination": "track-packs/astra-front.layout"
+    },
+    {
+      "path": "assets/track-packs/astra-velocity.ini",
+      "destination": "track-packs/astra-velocity.ini"
+    },
+    {
+      "path": "assets/track-packs/astra-velocity.bps",
+      "destination": "track-packs/astra-velocity.bps"
+    },
+    {
+      "path": "assets/track-packs/astra-velocity.layout",
+      "destination": "track-packs/astra-velocity.layout"
+    },
+    {
+      "path": "assets/track-packs/bower-league.ini",
+      "destination": "track-packs/bower-league.ini"
+    },
+    {
+      "path": "assets/track-packs/bower-league.bps",
+      "destination": "track-packs/bower-league.bps"
+    },
+    {
+      "path": "assets/track-packs/bower-league.layout",
+      "destination": "track-packs/bower-league.layout"
+    },
+    {
+      "path": "assets/track-packs/cgp.ini",
+      "destination": "track-packs/cgp.ini"
+    },
+    {
+      "path": "assets/track-packs/cgp.bps",
+      "destination": "track-packs/cgp.bps"
+    },
+    {
+      "path": "assets/track-packs/cgp.layout",
+      "destination": "track-packs/cgp.layout"
+    },
+    {
+      "path": "assets/track-packs/max-league.disabled",
+      "destination": "track-packs/max-league.disabled"
+    },
+    {
+      "path": "assets/track-packs/max-league.hidden",
+      "destination": "track-packs/max-league.hidden"
+    },
+    {
+      "path": "assets/track-packs/max-league.ini",
+      "destination": "track-packs/max-league.ini"
+    },
+    {
+      "path": "assets/track-packs/max-league.bps",
+      "destination": "track-packs/max-league.bps"
+    },
+    {
+      "path": "assets/track-packs/max-league.layout",
+      "destination": "track-packs/max-league.layout"
+    },
+    {
+      "path": "assets/track-packs/presentation/README.txt",
+      "destination": "track-packs/presentation/README.txt"
+    },
+    {
+      "path": "assets/track-packs/presentation/cgp.ips",
+      "destination": "track-packs/presentation/cgp.ips"
+    },
+    {
+      "path": "assets/track-packs/presentation/fzero-55.ips",
+      "destination": "track-packs/presentation/fzero-55.ips"
+    },
+    {
+      "path": "assets/track-packs/presentation/max-league.ips",
+      "destination": "track-packs/presentation/max-league.ips"
+    },
+    {
+      "path": "assets/track-packs/presentation/screens.txt",
+      "destination": "track-packs/presentation/screens.txt"
+    },
+    {
+      "path": "assets/vehicle-packs/README.md",
+      "destination": "vehicle-packs/README.md"
+    },
+    {
+      "path": "assets/vehicle-packs/cgp-p1.ini",
+      "destination": "vehicle-packs/cgp-p1.ini"
+    },
+    {
+      "path": "assets/vehicle-packs/cgp-p1.ips",
+      "destination": "vehicle-packs/cgp-p1.ips"
+    },
+    {
+      "path": "assets/vehicle-packs/cgp-p2.ini",
+      "destination": "vehicle-packs/cgp-p2.ini"
+    },
+    {
+      "path": "assets/vehicle-packs/cgp-p2.ips",
+      "destination": "vehicle-packs/cgp-p2.ips"
+    },
+    {
+      "path": "assets/vehicle-packs/cgp-p3.ini",
+      "destination": "vehicle-packs/cgp-p3.ini"
+    },
+    {
+      "path": "assets/vehicle-packs/cgp-p3.ips",
+      "destination": "vehicle-packs/cgp-p3.ips"
+    },
+    {
+      "path": "patches/bs-deluxe-usa.bps",
+      "destination": "patches/bs-deluxe-usa.bps"
+    },
+    {
+      "path": "assets/music/CGP_ATTRIBUTION.md",
+      "destination": "music/CGP_ATTRIBUTION.md"
+    },
+    {
+      "path": "assets/music/README.md",
+      "destination": "music/README.md"
+    },
+    {
+      "path": "assets/music/astra-front.json",
+      "destination": "music/astra-front.json"
+    },
+    {
+      "path": "assets/music/astra-velocity.json",
+      "destination": "music/astra-velocity.json"
+    },
+    {
+      "path": "assets/music/cgp-menu.json",
+      "destination": "music/cgp-menu.json"
+    },
+    {
+      "path": "assets/music/cgp-pack.json",
+      "destination": "music/cgp-pack.json"
+    },
+    {
+      "path": "assets/music/cgp.json",
+      "destination": "music/cgp.json"
+    },
+    {
+      "path": "assets/track-packs/BS-Deluxe-credits.txt",
+      "destination": "track-packs/BS-Deluxe-credits.txt"
+    }
+  ],
+  "native_modules": [
+    {
+      "id": "bs-deluxe",
+      "prefix": "deluxe",
+      "cfg_dir": "recomp",
+      "define": "FZERO_HAS_DELUXE",
+      "cfg_roots": true,
+      "no_host_root_scan": true,
+      "image_overlays": [
+        {
+          "file": "patches/bs-deluxe-usa.ips",
+          "sha256": "2f0217a96209b5d9fd3f0f2ed348086fdc5002a478a9557d3fd522ff5fddd2f6"
+        }
+      ]
+    }
+  ],
+  "payload": [
+    {
+      "source": "title",
+      "path": "MODS.md",
+      "destination": "MODS.md"
+    },
+    {
+      "source": "title",
+      "path": "CONVERSION.md",
+      "destination": "CONVERSION.md"
+    },
+    {
+      "source": "title",
+      "path": "docs/PACK_FORMAT.md",
+      "destination": "docs/PACK_FORMAT.md"
+    },
+    {
+      "source": "title",
+      "path": "docs/FUZEE_FORMAT.md",
+      "destination": "docs/FUZEE_FORMAT.md"
+    },
+    {
+      "source": "title",
+      "path": "mods/README.md",
+      "destination": "mods/README.md"
+    },
+    {
+      "source": "title",
+      "path": "mods/PARSE_MANIFEST.md",
+      "destination": "mods/PARSE_MANIFEST.md"
+    },
+    {
+      "source": "title",
+      "path": "tools/collect_diagnostics.cmd",
+      "destination": "Collect diagnostics.cmd"
+    },
+    {
+      "source": "title",
+      "path": "tools/collect_diagnostics.ps1",
+      "destination": "Collect diagnostics.ps1"
+    },
+    {
+      "source": "title",
+      "path": "tools/collect_diagnostics.sh",
+      "destination": "Collect diagnostics.sh"
+    },
+    {
+      "source": "title",
+      "path": "tools/collect_diagnostics.sh",
+      "destination": "Collect diagnostics.command"
+    }
+  ],
+  "native_helpers": [
+    "FZeroExportCourses",
+    "FZeroInspectPacks"
+  ],
+  "content_helpers": [
+    {
+      "name": "FZeroConvertContent",
+      "entry": "tools/convert_course_content.py",
+      "exclude": [
+        "tkinter",
+        "matplotlib",
+        "numpy",
+        "pytest",
+        "IPython"
+      ],
+      "notices": [
+        "Pillow",
+        "PyInstaller"
+      ],
+      "data": [
+        {
+          "source": "title",
+          "path": "assets/track-packs/astra-front.ini",
+          "destination": "assets/track-packs/astra-front.ini"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/astra-front.layout",
+          "destination": "assets/track-packs/astra-front.layout"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/bower-league.ini",
+          "destination": "assets/track-packs/bower-league.ini"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/bower-league.layout",
+          "destination": "assets/track-packs/bower-league.layout"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/cgp.ini",
+          "destination": "assets/track-packs/cgp.ini"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/cgp.layout",
+          "destination": "assets/track-packs/cgp.layout"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/max-league.ini",
+          "destination": "assets/track-packs/max-league.ini"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/max-league.layout",
+          "destination": "assets/track-packs/max-league.layout"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/astra-velocity.ini",
+          "destination": "assets/track-packs/astra-velocity.ini"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/astra-velocity.layout",
+          "destination": "assets/track-packs/astra-velocity.layout"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/Astra-Front-credits.txt",
+          "destination": "assets/track-packs/Astra-Front-credits.txt"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/Bower-League-credits.txt",
+          "destination": "assets/track-packs/Bower-League-credits.txt"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/CGP-credits.txt",
+          "destination": "assets/track-packs/CGP-credits.txt"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/MAX-League-credits.txt",
+          "destination": "assets/track-packs/MAX-League-credits.txt"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/Astra-Velocity-credits.txt",
+          "destination": "assets/track-packs/Astra-Velocity-credits.txt"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/presentation/cgp.ips",
+          "destination": "assets/track-packs/presentation/cgp.ips"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/presentation/max-league.ips",
+          "destination": "assets/track-packs/presentation/max-league.ips"
+        },
+        {
+          "source": "title",
+          "path": "assets/music/cgp-menu.json",
+          "destination": "assets/music/cgp-menu.json"
+        },
+        {
+          "source": "title",
+          "path": "examples/huckmine/huckmine.zip",
+          "destination": "examples/huckmine/huckmine.zip"
+        },
+        {
+          "source": "title",
+          "path": "examples/huckmine/source.json",
+          "destination": "examples/huckmine/source.json"
+        },
+        {
+          "source": "engine",
+          "path": "tools/data_pack.py",
+          "destination": "snesrecomp/tools/data_pack.py"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/bower-league.bps",
+          "destination": "assets/track-packs/bower-league.bps"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/cgp.bps",
+          "destination": "assets/track-packs/cgp.bps"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/max-league.bps",
+          "destination": "assets/track-packs/max-league.bps"
+        },
+        {
+          "source": "title",
+          "path": "assets/track-packs/astra-velocity.bps",
+          "destination": "assets/track-packs/astra-velocity.bps"
+        },
+        {
+          "source": "title",
+          "path": "assets/music/astra-front.json",
+          "destination": "assets/music/astra-front.json"
+        },
+        {
+          "source": "title",
+          "path": "assets/music/astra-velocity.json",
+          "destination": "assets/music/astra-velocity.json"
+        },
+        {
+          "source": "title",
+          "path": "assets/music/cgp-pack.json",
+          "destination": "assets/music/cgp-pack.json"
+        },
+        {
+          "source": "title",
+          "path": "assets/music/cgp.json",
+          "destination": "assets/music/cgp.json"
+        }
+      ]
+    }
+  ],
+  "program_name": "F-Zero Forever",
+  "generated_content": {
+    "entry": "tools/bundled_courses.py",
+    "inputs": [
+      "tools",
+      "assets/track-packs",
+      "assets/music",
+      "examples/huckmine"
+    ],
+    "outputs": [
+      "mods/bundled-music",
+      "mods/BS-Deluxe-credits.txt",
+      "CREDITS.txt"
+    ],
+    "variants": [
+      "with-msu",
+      "without-msu"
+    ],
+    "build_default": "without-msu",
+    "release_default": "with-msu",
+    "licensed_media": [
+      "mods/bundled-music/*/*.pcm"
+    ],
+    "external_inputs": [
+      {
+        "id": "cgp",
+        "description": "F-Zero CGP P1 MSU PCPORT.zip",
+        "variants": [
+          "with-msu"
+        ],
+        "sha256": "6917ab1887094e4dd84328e7044c8a9a3f76a1b1b24c04bbecca9dcebe0590aa"
+      },
+      {
+        "id": "astra-velocity",
+        "description": "F-Zero Astra Velocity (CGP) P3.zip",
+        "variants": [
+          "with-msu"
+        ],
+        "sha256": "d6e458e573a1ee358e946718964f9bd3cabe057be7baac8c6e862e50e530e9d9"
+      }
+    ]
+  },
+  "android": {
+    "project": "android",
+    "sources": "android/sources.json",
+    "signing_prefix": "FZERO"
+  },
+  "forbid": [
+    "mods/packs/*/courses/*.fzc",
+    "mods/packs/.cache/**"
+  ]
+}

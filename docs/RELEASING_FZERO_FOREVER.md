@@ -68,7 +68,7 @@ directory. Changed/new projects still rebuild automatically.
    ```
 
 3. Build and perform checks appropriate to the actual changes, then commit.
-4. Package both music variants with `tools/make_release.py`, omitting
+4. Package both music variants with `snesrecomp/tools/package_game.py`, omitting
    `--label`, and passing the reviewed editable course set with
    `--packs captures/astra-velocity-020/packs` (four bundled packs, 85 imported courses).
    Regenerate this set with `tools/export_runtime_packs.py` when needed. Keep its extraction

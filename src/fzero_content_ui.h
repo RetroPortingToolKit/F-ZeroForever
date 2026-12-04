@@ -1,4 +1,5 @@
 #pragma once
+#include <stddef.h>
 #include "recomp_launcher.h"
 #ifdef __cplusplus
 extern "C" {
@@ -12,6 +13,8 @@ void FzeroContentSetChangeCallback(int (*callback)(void *, const char *, int),
 /* Join an in-flight import even if the launcher was closed. Returns whether
  * content changed. */
 int FzeroContentShutdown(void);
+int FzeroPrepareBundledCourses(const char *stock, const char *mods,
+                              const char *helpers, char *reason, size_t capacity);
 #ifdef __cplusplus
 }
 #endif

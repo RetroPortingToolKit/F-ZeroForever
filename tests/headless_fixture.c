@@ -1,5 +1,5 @@
 /*
- * Headless F-Zero bring-up / soak host.
+ * Existing F-Zero domain fixtures, linked to the real shared engine host.
  *
  * No window or launcher: it boots the recompiled game, runs a fixed
  * number of frames and reports whether the run showed the activity a real boot
@@ -25,7 +25,7 @@
 #include "fzero_vs_menu.h"
 #include "snapshot_guard.h"
 #include "desktop/sdl_compat.h"
-#include "../tests/fzero_local_driver.h"
+#include "fzero_local_driver.h"
 
 #include "audio_trace.h"
 #include "common_rtl.h"
@@ -77,7 +77,10 @@ typedef struct InputSpan {
   uint32_t mask;
 } InputSpan;
 
-void headless_install_exception_filter(void);
+void snesrecomp_fixture_initialize(const char *name);
+/* The existing fixture drives domain input/capture itself. */
+bool FzeroHostInputs(uint32_t *inputs) {(void)inputs;return true;}
+void FzeroHostRasterDone(void) {}
 void FzeroActorLiveInstall(void);
 int FzeroActorLiveFinish(void);
 
@@ -376,7 +379,7 @@ int main(int argc, char **argv) {
   /* Preserve the last guest-frame diagnostic if a soak terminates abnormally
    * while stderr is redirected to a qualification log. */
   setvbuf(stderr, NULL, _IONBF, 0);
-  headless_install_exception_filter();
+  snesrecomp_fixture_initialize("F-Zero fixture");
   bool versus=argc>=7 && argc<=9 && !strcmp(argv[3],"--versus");
   bool online_menu_test=getenv("FZERO_TEST_ONLINE_MENU")!=NULL;
   if (argc < 2 || (argc > 3 && !versus)) {

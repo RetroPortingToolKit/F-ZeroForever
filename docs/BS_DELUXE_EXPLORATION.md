@@ -193,7 +193,7 @@ to a compatible pinned executable). Then run:
 ```powershell
 python tools/regen_bs_deluxe.py --archive "E:/Downloads/BS F-Zero Deluxe.zip"
 cmake -S . -B build-deluxe -G Ninja -DCMAKE_BUILD_TYPE=Release `
-  "-DFZERO_DELUXE_GEN_DIR=$PWD/captures/bs-deluxe/gen"
+  "-DSNESRECOMP_NATIVE_MODULES_DIR=$PWD/captures/bs-deluxe/gen"
 cmake --build build-deluxe
 ```
 
@@ -228,7 +228,7 @@ Source references: the supplied archive's `readme.txt` and USA patches,
 The imported payload ships inside the executable rather than beside it: a
 download can never be missing it, and the game can never fail to launch over
 it. `tools/embed_payload.py` turns `bs-deluxe.dat` into a C source that both
-hosts link, driven from CMake whenever `FZERO_DELUXE_GEN_DIR` is set;
+hosts link, driven from CMake whenever `SNESRECOMP_NATIVE_MODULES_DIR` is set;
 `FZERO_DELUXE_DATA_FILE` overrides where that payload is read from and defaults
 to the `mods/` directory `tools/regen_bs_deluxe.py` writes beside the generated
 sources.
@@ -246,6 +246,6 @@ host logs `[bs-deluxe] ... starting stock`, clears the setting for that session
 only, and runs the stock cartridge; the user's `fzero-video.ini` is left alone
 so fixing the build or removing the override brings Deluxe back. `mods/`
 continues to ship `BS-Deluxe-credits.txt` and `bs-deluxe-import.json` for
-credits and provenance, and `tools/make_release.py` refuses to package a build
+credits and provenance, and `snesrecomp/tools/package_game.py` refuses to package a build
 whose executable does not contain the payload magic and the expected target
 digest.
