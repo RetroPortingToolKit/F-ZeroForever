@@ -131,6 +131,10 @@ static void configure(void) {
   local_players=local_config.player_count;
   const char *root=getenv("FZERO_TRACK_PACKS");
   if(!FzeroTracksInit(root?root:"mods/track-packs",true)) Die(FzeroTracksError());
+#ifdef __ANDROID__
+  FzeroTrackLoaderEnable(false);
+  FzeroModsNotePreparation("Included community course packs are unavailable on Android; original courses remain available.");
+#endif
 }
 static const RecompLauncherCModProvider *mods(void) {
   return FzeroModsProvider(&g_video,kVideoConfig,FzeroMsuHasInstalledMusic());
@@ -139,8 +143,10 @@ static void launcher(RecompLauncherCGameInfo *info,RecompLauncherCSettings *sett
   settings->msu1_enabled=music_enabled;
   info->msu1_managed=1;info->managed_music=&soundtrack_provider;
   info->msu1_note="Missing course music uses the original SNES soundtrack.";
+#ifndef __ANDROID__
   info->custom_content=FzeroContentProvider("mods",helpers_dir);
   FzeroContentSetChangeCallback(content_changed,settings);
+#endif
 #if defined(SNES_HAS_LOBBY_CLIENT)
   info->mods=FzeroNetplayMods(info->mods);
   info->netplay_mode_changed=FzeroNetplayModeChanged;
@@ -152,13 +158,24 @@ static void launcher_closed(RecompLauncherCSettings *settings) {
   if(chosen!=music_enabled)g_config_dirty=true;
   music_enabled=chosen;
 }
-static int prepare_rom(uint8_t **rom,size_t *size,const char *path) {
-  char reason[512]={0};
+#ifndef __ANDROID__
+static void prepare_content(const char *path) {
+  char reason[2048]={0};
   if(!FzeroPrepareBundledCourses(path,"mods",helpers_dir,reason,sizeof(reason))) {
-    fprintf(stderr,"%s\n",reason);return 0;
+    fprintf(stderr,"[courses] %s\n",reason);
+    FzeroModsNotePreparation("Included courses could not be prepared; stock courses remain available.");
+    FzeroTrackLoaderEnable(false);
+    return;
   }
+  FzeroModsNotePreparation(reason);
   const char *registry=getenv("FZERO_TRACK_PACKS");
-  if(!FzeroTracksInit(registry?registry:"mods/track-packs",true))return 0;
+  if(!FzeroTracksInit(registry?registry:"mods/track-packs",true)) {
+    FzeroModsNotePreparation("Included courses could not be loaded; stock courses remain available.");
+    FzeroTrackLoaderEnable(false);
+  }
+}
+#endif
+static int prepare_rom(uint8_t **rom,size_t *size,const char *path) {
   if(*size==0x80200) {memmove(*rom,*rom+512,*size-512);*size-=512;}
   snprintf(rom_path,sizeof(rom_path),"%s",path);
   local_available=g_video.local_two_player || FzeroNetplayRequested();
@@ -177,7 +194,7 @@ static int prepare_rom(uint8_t **rom,size_t *size,const char *path) {
   }
   if(local_available && !FzeroLocalModeInit(*rom,*size,path,deluxe,music,cgp))return 0;
   FzeroGameplaySettings rules=versus?(FzeroGameplaySettings){0}:g_video.gameplay;
-  FzeroGameplayConfigure(&rules,versus?false:g_video.bs_deluxe,versus?false:g_video.bs_tracks);
+  FzeroGameplayConfigure(&rules,versus?false:g_video.bs_deluxe,g_video.bs_tracks);
   size_t stock_size=*size;uint8_t *stock_copy=malloc(stock_size);
   if(!stock_copy)return 0;memcpy(stock_copy,*rom,stock_size);
   if(!FzeroTracksPrepare(rom,size,versus?false:g_video.bs_deluxe,deluxe)) {
@@ -188,6 +205,7 @@ static int prepare_rom(uint8_t **rom,size_t *size,const char *path) {
     rules=(FzeroGameplaySettings){0};
     g_video.gameplay=rules; /* Session fallback; preserve the saved preferences. */
     FzeroGameplayConfigure(&rules,false,false);
+    FzeroTrackLoaderEnable(false);
     if(!FzeroTracksPrepare(rom,size,false,deluxe))return 0;
   }
   free(stock_copy);
@@ -466,6 +484,9 @@ int main(int argc,char **argv) {
     .after_config=configure,.mods_provider=mods,.configure_launcher_settings=launcher,.launcher_closed=launcher_closed,
     .host_observation_enabled=FzeroHostObservationEnabled,.host_observation=FzeroHostObserve,
     .netplay_peer_timeout_ms=10000,
+#ifndef __ANDROID__
+    .prepare_content=prepare_content,.content_preparation_label="Preparing courses",
+#endif
     .prepare_rom=prepare_rom,.select_game_info=select_game,.on_machine_ready=ready,.on_reset=reset,.on_shutdown=stop,
     .create_spc_player=create_spc,.before_run_frame=before,.after_run_frame=after,
     .prepare_frame=prepare,.begin_sim_frame=begin_raster,.present_frame=present,

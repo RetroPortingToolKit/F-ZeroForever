@@ -79,7 +79,37 @@ static const char *const vehicle_descriptions[]={
 static bool vehicle_enabled(unsigned i) {
   return i==0 ? video->gameplay.vehicle_packs!=0 : video->gameplay.stock_rebalance!=0;
 }
-static int count(void *ctx) { (void)ctx; return TRACK_START + FzeroTrackModsProvider()->feature_count(ctx); }
+static char preparation_notice[2048];
+void FzeroModsNotePreparation(const char *notice) {snprintf(preparation_notice,sizeof(preparation_notice),"%s",notice?notice:"");}
+static int preparation_count(void) {
+  int count=0;for(const char *p=preparation_notice;*p;++p)if(p==preparation_notice || p[-1]=='\n')++count;
+  return count;
+}
+static int content_diagnostics(void *ctx) {
+  const RecompLauncherCModProvider *tracks=FzeroTrackModsProvider();
+  return preparation_count()+(tracks->catalog_diagnostic_count?tracks->catalog_diagnostic_count(ctx):0);
+}
+static int content_diagnostic(void *ctx,int index,RecompLauncherCModDiagnostic *out) {
+  if(!out || index<0)return 0;
+  int count=preparation_count();
+  if(index<count) {
+    const char *line=preparation_notice;
+    for(int i=0;i<index;++i)line=strchr(line,'\n')+1;
+    const char *end=strchr(line,'\n');size_t length=end?(size_t)(end-line):strlen(line);
+    memset(out,0,sizeof(*out));out->severity=RECOMP_MOD_DIAGNOSTIC_WARNING;
+    COPY(out->resource,"Included courses");
+    snprintf(out->message,sizeof(out->message),"%.*s",(int)length,line);return 1;
+  }
+  const RecompLauncherCModProvider *tracks=FzeroTrackModsProvider();
+  return tracks->catalog_diagnostic_get?tracks->catalog_diagnostic_get(ctx,index-count,out):0;
+}
+static int count(void *ctx) { (void)ctx;
+#ifdef __ANDROID__
+  return TRACK_START; /* Included desktop course packs are not offered here. */
+#else
+  return TRACK_START+FzeroTrackModsProvider()->feature_count(ctx);
+#endif
+}
 static int identity(const char *package, const char *feature) {
   if(package && feature && !strcmp(package,"fzero-fps-readout") && !strcmp(feature,"game-fps"))return FPS_KIND;
   if(package && feature && !strcmp(package,"fzero-lap-callouts") && !strcmp(feature,"lap-callouts"))return CALLOUT_KIND;
@@ -460,10 +490,16 @@ static const RecompLauncherCModPreset presets[] = {
   {"satellaview", "Satellaview", "Original cars plus the four BS cars and ten BS courses, with their stock behavior and SNES music. Turns off Track Pack Loader and CGP vehicles/rules. Personal settings stay as selected."},
   {"cgp", "Community Grand Prix", "All installed course packs, all twelve CGP cars and their authored rebalances, every CGP rule including Legend, Community Grand Prix title and MSU-1 music. Keeps your soundtrack choice and unrelated settings; disables conflicting BS content."}
 };
-static int preset_count(void *ctx) { (void)ctx; return 3; }
+static int preset_count(void *ctx) { (void)ctx;
+#ifdef __ANDROID__
+  return 2; /* Vanilla and in-process Satellaview; no helper-dependent CGP. */
+#else
+  return 3;
+#endif
+}
 static int preset_get(void *ctx, int i, RecompLauncherCModPreset *out) {
   (void)ctx;
-  if (i < 0 || i >= 3 || !out) return 0;
+  if (i < 0 || i >= preset_count(ctx) || !out) return 0;
   *out = presets[i];
   if (i == 2 && !has_bundled_music)
     COPY(out->description, "All installed course packs, all twelve CGP cars and their rebalances, every CGP rule including Legend, and Community Grand Prix title. Enables pack music; uses SNES audio until recordings are supplied. Disables conflicting BS content; keeps unrelated choices.");
@@ -529,11 +565,10 @@ const RecompLauncherCModProvider *FzeroModsProvider(FzeroVideoSettings *settings
   provider.commit = commit; provider.last_error = last_error;
   provider.preset_count = preset_count; provider.preset_get = preset_get;
   provider.preset_current = preset_current; provider.preset_apply = preset_apply;
-  const RecompLauncherCModProvider *tracks = FzeroTrackModsProvider();
   provider.feature_resource_count = resources;
   provider.feature_resource_get = resource_get;
   provider.feature_resource_set_path = resource_set;
-  provider.catalog_diagnostic_count = tracks->catalog_diagnostic_count;
-  provider.catalog_diagnostic_get = tracks->catalog_diagnostic_get;
+  provider.catalog_diagnostic_count = content_diagnostics;
+  provider.catalog_diagnostic_get = content_diagnostic;
   return &provider;
 }

@@ -30,7 +30,7 @@ def main():
                 shutil.copytree(source,target)
                 from hashlib import sha256
                 hashes={path.name:sha256(path.read_bytes()).hexdigest() for path in target.iterdir() if path.is_file()}
-                (target/'soundtrack-receipt.json').write_text(json.dumps(hashes,sort_keys=True)+'\n',encoding='utf-8')
+                (packs/(ident+'.receipt.json')).write_text(json.dumps(hashes,sort_keys=True)+'\n',encoding='utf-8')
     (args.out_dir/'mods').mkdir(parents=True,exist_ok=True)
     shutil.copy2(ROOT/'assets/track-packs/BS-Deluxe-credits.txt',args.out_dir/'mods/BS-Deluxe-credits.txt')
     (args.out_dir/'CREDITS.txt').write_text('F-Zero Forever\n\n'

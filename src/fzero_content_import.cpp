@@ -1053,6 +1053,15 @@ extern "C" int FzeroPrepareBundledCourses(const char *stock, const char *mods,
         "--mods",destination,"--helpers-dir",directory};
     need(runHelper(helper,arguments,directory,destination/"bundled-preparation.log")==0,
          "Unable to prepare the included courses from the selected game image.");
+    if(reason && capacity) {
+      std::ifstream status(destination/".bundled-status.txt");
+      std::string line,notice;
+      while(std::getline(status,line) && notice.size()<capacity) {
+        if(line.empty())continue;
+        if(!notice.empty())notice+='\n';notice+=line;
+      }
+      std::snprintf(reason,capacity,"%s",notice.c_str());
+    }
     return 1;
   } catch (const std::exception &error) {
     if(reason && capacity)std::snprintf(reason,capacity,"%s",error.what());
