@@ -10,7 +10,7 @@ import zipfile
 from import_cgp_music import verify_file
 from pack_manifest import course_source_stem
 
-ROOT = Path(__file__).resolve().parents[1]
+from course_tool_paths import ROOT
 
 
 def manifest():

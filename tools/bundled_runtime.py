@@ -19,7 +19,7 @@ except ModuleNotFoundError:
     sys.path.append(str(Path(os.environ.get('SNESRECOMP_ROOT',ROOT/'snesrecomp'))/'tools'))
     from content_lock import exclusive_content_lock
 
-SCHEMA=2
+SCHEMA=3
 STOCK='bf16c3c867c58e2ab061c70de9295b6930d63f29f81cc986f5ecae03e0ad18d2'
 LABELS={'bower-league':'Bower League','cgp':'Community Grand Prix','max-league':'MAX League','astra-velocity':'Astra Velocity'}
 
