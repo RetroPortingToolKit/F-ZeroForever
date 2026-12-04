@@ -57,7 +57,11 @@ def source_references(values, original):
 
 
 def reference_initializer(references):
-    lines=['bool FzeroGameplayPreparePatchData(const uint8_t *original, size_t size) {']
+    lines=['#ifdef FZERO_PATCH_DATA_LOCAL',
+           'static bool FzeroGameplayPrepareLocalPatchData(const uint8_t *original, size_t size) {',
+           '#else',
+           'bool FzeroGameplayPreparePatchData(const uint8_t *original, size_t size) {',
+           '#endif']
     end=max((source+count for _,_,source,count in references),default=0)
     lines.append(f'  if (!original || size < 0x{end:x}) return false;')
     for symbol,at,source,count in references:

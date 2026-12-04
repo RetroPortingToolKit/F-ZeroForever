@@ -61,7 +61,7 @@ The checked-in `src/fzero_gameplay_patches.inc` therefore needs neither a ROM
 nor an assembler at runtime. To regenerate:
 
 ```powershell
-python tools/build_cgp_mods.py --asar path/to/asar.exe
+python tools/build_cgp_mods.py --rom /path/to/original-fzero-usa.sfc --asar path/to/asar.exe
 ```
 
 Adaptations are explicit in the generator and `src/fzero_gameplay.c`:

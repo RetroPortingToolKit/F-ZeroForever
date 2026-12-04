@@ -119,6 +119,23 @@ static int content_changed(void *ctx, const char *id, int action) {
   return FzeroTracksSave();
 }
 
+#ifndef __ANDROID__
+static void load_preparation_notice(void) {
+  char notice[2048]={0};
+  FILE *file=fopen("mods/.bundled-status.txt","rb");
+  if(file) {
+    size_t size=fread(notice,1,sizeof(notice)-1,file);fclose(file);
+    while(size && (notice[size-1]=='\n' || notice[size-1]=='\r'))notice[--size]=0;
+  }
+  FzeroModsNotePreparation(notice);
+}
+static void store_preparation_failure(const char *notice) {
+  FzeroModsNotePreparation(notice);
+  FILE *file=fopen("mods/.bundled-status.txt","wb");
+  if(file) {fprintf(file,"%s\n",notice);fclose(file);}
+  else fprintf(stderr,"[courses] Could not save the preparation notice\n");
+}
+#endif
 static void configure(void) {
   if(!snesrecomp_install_dir_path("",helpers_dir,sizeof(helpers_dir)))
     snprintf(helpers_dir,sizeof(helpers_dir),".");
@@ -135,6 +152,8 @@ static void configure(void) {
 #ifdef __ANDROID__
   FzeroTrackLoaderEnable(false);
   FzeroModsNotePreparation("Included community course packs are unavailable on Android; original courses remain available.");
+#else
+  load_preparation_notice();
 #endif
 }
 static const RecompLauncherCModProvider *mods(void) {
@@ -164,14 +183,14 @@ static void prepare_content(const char *path) {
   char reason[2048]={0};
   if(!FzeroPrepareBundledCourses(path,"mods",helpers_dir,reason,sizeof(reason))) {
     fprintf(stderr,"[courses] %s\n",reason);
-    FzeroModsNotePreparation("Included courses could not be prepared; stock courses remain available.");
+    store_preparation_failure("Included courses could not be prepared; stock courses remain available.");
     FzeroTrackLoaderEnable(false);
     return;
   }
   FzeroModsNotePreparation(reason);
   const char *registry=getenv("FZERO_TRACK_PACKS");
   if(!FzeroTracksInit(registry?registry:"mods/track-packs",true)) {
-    FzeroModsNotePreparation("Included courses could not be loaded; stock courses remain available.");
+    store_preparation_failure("Included courses could not be loaded; stock courses remain available.");
     FzeroTrackLoaderEnable(false);
   }
 }

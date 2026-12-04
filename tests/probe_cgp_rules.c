@@ -8,7 +8,13 @@
 #include "fzero_gameplay.h"
 #include "fzero_course_runtime.h"
 #include "fzero_runtime.h"
+#define FZERO_PATCH_DATA_LOCAL
 #include "fzero_gameplay_patches.inc"
+#undef FZERO_PATCH_DATA_LOCAL
+
+bool FzeroRulesPreparePatchData(const uint8_t *original, size_t size) {
+  return FzeroGameplayPrepareLocalPatchData(original,size);
+}
 #include "snes/cart.h"
 #include "sha256.h"
 #include "snes/interp_bridge.h"

@@ -42,10 +42,30 @@ def remove_backup(path):
     shutil.rmtree(path)
 
 
+def write_status(mods,warnings):
+    pending=mods/('.bundled-status-'+uuid.uuid4().hex+'.txt')
+    pending.write_text('\n'.join(warnings)+'\n',encoding='utf-8')
+    pending.replace(mods/'.bundled-status.txt')
+
+
+def remove_stale_preparations(mods):
+    # The process lock is held, so no live preparation owns these folders.
+    for path in sorted(mods.glob('.included-courses-*')):
+        if re.fullmatch(r'\.included-courses-[a-z0-9_]{8}',path.name):
+            remove_backup(path)
+
+
 def prepare(stock_path,mods,helpers):
     mods=Path(mods).resolve();mods.mkdir(parents=True,exist_ok=True)
     with exclusive_content_lock(mods/'.bundled-preparation.lock'):
-        return prepare_locked(stock_path,mods,Path(helpers).resolve())
+        try:
+            remove_stale_preparations(mods)
+            return prepare_locked(stock_path,mods,Path(helpers).resolve())
+        except Exception:
+            # An aborted attempt must not leave a receipt that skips its retry.
+            try:(mods/'.bundled-runtime.json').unlink(missing_ok=True)
+            except OSError:pass
+            raise
 
 
 def prepare_locked(stock_path,mods,helpers):
@@ -65,9 +85,11 @@ def prepare_locked(stock_path,mods,helpers):
     if receipt.is_file():
         try:
             saved=json.loads(receipt.read_text())
-            if saved['identity']==identity and all((mods/name).is_file() and (mods/name).stat().st_size==size for name,size in saved['files'].items()):
-                return {'status':'cached','files':len(saved['files']),'warnings':saved.get('warnings',[])}
+            if saved['identity']==identity and not saved.get('warnings') and all((mods/name).is_file() and (mods/name).stat().st_size==size for name,size in saved['files'].items()):
+                write_status(mods,[])
+                return {'status':'cached','files':len(saved['files']),'warnings':[]}
         except (ValueError,KeyError,OSError):pass
+    receipt.unlink(missing_ok=True)
     index=mods/'.bundled-packs.json'
     original_index=index.read_bytes() if index.is_file() else None
     try:owned={item['id'] for item in json.loads(original_index)['packs']} if original_index else set()
@@ -121,7 +143,7 @@ def prepare_locked(stock_path,mods,helpers):
             for pack in included:
                 for path in pack.rglob('*'):
                     if path.is_file():files[path.relative_to(mods).as_posix()]=path.stat().st_size
-            atomic_json(receipt,{'identity':identity,'files':files,'warnings':warnings})
+            if not warnings:atomic_json(receipt,{'identity':identity,'files':files,'warnings':[]})
         except Exception:
             for ident,target,backup in reversed(published):
                 if target.exists():shutil.rmtree(target)
@@ -138,6 +160,5 @@ def prepare_locked(stock_path,mods,helpers):
             for ident in BUNDLED_PACK_IDS:
                 if re.fullmatch(re.escape(ident)+r'-[0-9a-f]{32}',old.name) and (old/'pack.json').is_file():
                     if json.loads((old/'pack.json').read_text()).get('id')==ident:remove_backup(old)
-    notice='\n'.join(warnings)
-    pending=mods/('.bundled-status-'+uuid.uuid4().hex+'.txt');pending.write_text(notice+'\n',encoding='utf-8');pending.replace(mods/'.bundled-status.txt')
+    write_status(mods,warnings)
     return {'status':'prepared','files':len(files),'warnings':warnings}

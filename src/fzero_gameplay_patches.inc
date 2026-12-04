@@ -1885,7 +1885,11 @@ static const RulePatch rule_patches[2][26] = {
   {rule_1_25, 0 },
  },
 };
+#ifdef FZERO_PATCH_DATA_LOCAL
+static bool FzeroGameplayPrepareLocalPatchData(const uint8_t *original, size_t size) {
+#else
 bool FzeroGameplayPreparePatchData(const uint8_t *original, size_t size) {
+#endif
   if (!original || size < 0x18a49) return false;
   for (size_t i=0;i<64;++i) rule_0_15_18[13+i]=original[0x18a09+i];
   for (size_t i=0;i<64;++i) rule_1_15_18[13+i]=original[0x18a09+i];
