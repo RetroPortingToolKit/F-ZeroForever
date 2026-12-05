@@ -1,6 +1,7 @@
 /* F-Zero content, race selection and composition policy over the shared host. */
 #include "desktop/host_main.h"
 #include "desktop/host_api.h"
+#include "desktop/content_prepare.h"
 #include "desktop/config.h"
 #include "desktop/sdl_compat.h"
 #include "snesrecomp_rom_identity.h"
@@ -119,6 +120,23 @@ static int content_changed(void *ctx, const char *id, int action) {
   return FzeroTracksSave();
 }
 
+#ifndef __ANDROID__
+static void load_preparation_notice(void) {
+  char notice[2048]={0};
+  FILE *file=fopen("mods/.bundled-status.txt","rb");
+  if(file) {
+    size_t size=fread(notice,1,sizeof(notice)-1,file);fclose(file);
+    while(size && (notice[size-1]=='\n' || notice[size-1]=='\r'))notice[--size]=0;
+  }
+  FzeroModsNotePreparation(notice);
+}
+static void store_preparation_failure(const char *notice) {
+  FzeroModsNotePreparation(notice);
+  FILE *file=fopen("mods/.bundled-status.txt","wb");
+  if(file) {fprintf(file,"%s\n",notice);fclose(file);}
+  else fprintf(stderr,"[courses] Could not save the preparation notice\n");
+}
+#endif
 static void configure(void) {
   if(!snesrecomp_install_dir_path("",helpers_dir,sizeof(helpers_dir)))
     snprintf(helpers_dir,sizeof(helpers_dir),".");
@@ -135,6 +153,8 @@ static void configure(void) {
 #ifdef __ANDROID__
   FzeroTrackLoaderEnable(false);
   FzeroModsNotePreparation("Included community course packs are unavailable on Android; original courses remain available.");
+#else
+  load_preparation_notice();
 #endif
 }
 static const RecompLauncherCModProvider *mods(void) {
@@ -162,16 +182,17 @@ static void launcher_closed(RecompLauncherCSettings *settings) {
 #ifndef __ANDROID__
 static void prepare_content(const char *path) {
   char reason[2048]={0};
-  if(!FzeroPrepareBundledCourses(path,"mods",helpers_dir,reason,sizeof(reason))) {
+  if(!FzeroPrepareBundledCourses(path,"mods",helpers_dir,reason,sizeof(reason),
+                                SnesHostContentPreparationWorkStarted)) {
     fprintf(stderr,"[courses] %s\n",reason);
-    FzeroModsNotePreparation("Included courses could not be prepared; stock courses remain available.");
+    store_preparation_failure("Included courses could not be prepared; stock courses remain available.");
     FzeroTrackLoaderEnable(false);
     return;
   }
   FzeroModsNotePreparation(reason);
   const char *registry=getenv("FZERO_TRACK_PACKS");
   if(!FzeroTracksInit(registry?registry:"mods/track-packs",true)) {
-    FzeroModsNotePreparation("Included courses could not be loaded; stock courses remain available.");
+    store_preparation_failure("Included courses could not be loaded; stock courses remain available.");
     FzeroTrackLoaderEnable(false);
   }
 }
@@ -488,6 +509,7 @@ int main(int argc,char **argv) {
     .netplay_peer_timeout_ms=10000,
 #ifndef __ANDROID__
     .prepare_content=prepare_content,.content_preparation_label="Preparing courses",
+    .content_preparation_reports_progress=1,
 #endif
     .prepare_rom=prepare_rom,.select_game_info=select_game,.on_machine_ready=ready,.on_reset=reset,.on_shutdown=stop,
     .create_spc_player=create_spc,.before_run_frame=before,.after_run_frame=after,

@@ -12,6 +12,7 @@
 #include "fzero_online.h"
 #include "fzero_deluxe.h"
 #include "fzero_gameplay.h"
+#include "fzero_patch_data.h"
 #include "fzero_vehicles.h"
 #include "fzero_tracks.h"
 #include "fzero_course_runtime.h"
@@ -44,6 +45,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+bool FzeroRulesPreparePatchData(const uint8_t *original, size_t size);
 
 /* F-Zero (USA), 512 KiB LoROM, headerless. */
 static const uint8_t kFzeroSha256[32] = {
@@ -416,6 +419,12 @@ int main(int argc, char **argv) {
     fputs(")\n", stderr);
     free(rom);
     return 2;
+  }
+
+  if (!FzeroGameplayPreparePatchData(rom,rom_size) ||
+      !FzeroRulesPreparePatchData(rom,rom_size)) {
+    fputs("Unable to prepare original-image patch data\n",stderr);
+    free(rom);return 2;
   }
 
   const char *track_root = getenv("FZERO_TRACK_PACKS");

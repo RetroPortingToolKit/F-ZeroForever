@@ -412,8 +412,9 @@ fs::path helperPath(const fs::path &helpers, const char *name) {
 // Run a helper from `cwd` with stdout and stderr captured in `log`. Returns its
 // exit status; the shared runner waits for completion without a wall-time cutoff.
 int runHelper(const fs::path &exe, const std::vector<fs::path> &args,
-              const fs::path &cwd, const fs::path &log) {
-  return snesrecomp::RunContentHelper(exe,args,cwd,log);
+              const fs::path &cwd, const fs::path &log,
+              void (*work_started)(void) = nullptr) {
+  return snesrecomp::RunContentHelper(exe,args,cwd,log,work_started);
 }
 
 void convert(const fs::path &source, const fs::path &stock,
@@ -1042,7 +1043,8 @@ FzeroContentImport(const fs::path &input, const fs::path &modsInput,
 }
 
 extern "C" int FzeroPrepareBundledCourses(const char *stock, const char *mods,
-        const char *helpers, char *reason, size_t capacity) {
+        const char *helpers, char *reason, size_t capacity,
+        void (*work_started)(void)) {
   try {
     const fs::path directory=fs::absolute(fs::u8path(helpers));
     const fs::path destination=fs::absolute(fs::u8path(mods));
@@ -1051,7 +1053,7 @@ extern "C" int FzeroPrepareBundledCourses(const char *stock, const char *mods,
     need(fs::is_regular_file(helper),"Content preparation is missing. Extract the complete download and try again.");
     const std::vector<fs::path> arguments={"--prepare-bundled","--stock",fs::absolute(fs::u8path(stock)),
         "--mods",destination,"--helpers-dir",directory};
-    need(runHelper(helper,arguments,directory,destination/"bundled-preparation.log")==0,
+    need(runHelper(helper,arguments,directory,destination/"bundled-preparation.log",work_started)==0,
          "Unable to prepare the included courses from the selected game image.");
     if(reason && capacity) {
       std::ifstream status(destination/".bundled-status.txt");
