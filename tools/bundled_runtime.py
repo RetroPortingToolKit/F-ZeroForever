@@ -15,9 +15,11 @@ from export_runtime_packs import export_pack
 from parse_track_pack import donor, fields
 try:
     from content_lock import exclusive_content_lock
+    from content_progress import report_preparation_work
 except ModuleNotFoundError:
     sys.path.append(str(Path(os.environ.get('SNESRECOMP_ROOT',ROOT/'snesrecomp'))/'tools'))
     from content_lock import exclusive_content_lock
+    from content_progress import report_preparation_work
 
 SCHEMA=3
 STOCK='bf16c3c867c58e2ab061c70de9295b6930d63f29f81cc986f5ecae03e0ad18d2'
@@ -50,8 +52,10 @@ def write_status(mods,warnings):
 
 def remove_stale_preparations(mods):
     # The process lock is held, so no live preparation owns these folders.
+    reported=False
     for path in sorted(mods.glob('.included-courses-*')):
         if re.fullmatch(r'\.included-courses-[a-z0-9_]{8}',path.name):
+            if not reported:report_preparation_work();reported=True
             remove_backup(path)
 
 
@@ -89,6 +93,7 @@ def prepare_locked(stock_path,mods,helpers):
                 write_status(mods,[])
                 return {'status':'cached','files':len(saved['files']),'warnings':[]}
         except (ValueError,KeyError,OSError):pass
+    report_preparation_work()
     receipt.unlink(missing_ok=True)
     index=mods/'.bundled-packs.json'
     original_index=index.read_bytes() if index.is_file() else None

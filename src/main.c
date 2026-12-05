@@ -1,6 +1,7 @@
 /* F-Zero content, race selection and composition policy over the shared host. */
 #include "desktop/host_main.h"
 #include "desktop/host_api.h"
+#include "desktop/content_prepare.h"
 #include "desktop/config.h"
 #include "desktop/sdl_compat.h"
 #include "snesrecomp_rom_identity.h"
@@ -181,7 +182,8 @@ static void launcher_closed(RecompLauncherCSettings *settings) {
 #ifndef __ANDROID__
 static void prepare_content(const char *path) {
   char reason[2048]={0};
-  if(!FzeroPrepareBundledCourses(path,"mods",helpers_dir,reason,sizeof(reason))) {
+  if(!FzeroPrepareBundledCourses(path,"mods",helpers_dir,reason,sizeof(reason),
+                                SnesHostContentPreparationWorkStarted)) {
     fprintf(stderr,"[courses] %s\n",reason);
     store_preparation_failure("Included courses could not be prepared; stock courses remain available.");
     FzeroTrackLoaderEnable(false);
@@ -507,6 +509,7 @@ int main(int argc,char **argv) {
     .netplay_peer_timeout_ms=10000,
 #ifndef __ANDROID__
     .prepare_content=prepare_content,.content_preparation_label="Preparing courses",
+    .content_preparation_reports_progress=1,
 #endif
     .prepare_rom=prepare_rom,.select_game_info=select_game,.on_machine_ready=ready,.on_reset=reset,.on_shutdown=stop,
     .create_spc_player=create_spc,.before_run_frame=before,.after_run_frame=after,

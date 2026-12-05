@@ -14,7 +14,8 @@ void FzeroContentSetChangeCallback(int (*callback)(void *, const char *, int),
  * content changed. */
 int FzeroContentShutdown(void);
 int FzeroPrepareBundledCourses(const char *stock, const char *mods,
-                              const char *helpers, char *reason, size_t capacity);
+                              const char *helpers, char *reason, size_t capacity,
+                              void (*work_started)(void));
 #ifdef __cplusplus
 }
 #endif
