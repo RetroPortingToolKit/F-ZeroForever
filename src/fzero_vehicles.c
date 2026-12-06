@@ -475,9 +475,8 @@ unsigned FzeroVehicleTurn(unsigned speed) {
                   [speed < 30 ? speed : 29];
 }
 void FzeroVehiclesSync(void) {
-  /* A callback can request another cohort, but its native caller may still
-   * exist. Full images (including code) are selected only between frames. */
-  if (in_guest_callback) return;
+  /* Publish callback data immediately when no selected compiled source is
+   * affected. Code changes are retried by the existing frame sync. */
   if (!count || !g_snes || !g_snes->cart || g_snes->cart->romSize != IMAGE_SIZE)
     return;
   unsigned id = FzeroVehicleSelected();
@@ -505,14 +504,18 @@ void FzeroVehiclesSync(void) {
   if (!snes_image_edit_begin(&edit, g_snes->cart->rom, IMAGE_SIZE, "vehicle cohort/rival"))
     Die("Cannot prepare the selected vehicle");
   memcpy(edit.data, images[group], IMAGE_SIZE);
-  FzeroGameplayActivateVehicles(&image_settings[group], edit.data);
-  selected_image = group;
-  selected_rival = rival;
-  selected_rival_slot = rival_slot;
+  FzeroGameplayPrepareVehicleImage(&image_settings[group], edit.data);
   if (rival < 12)
     rival_compose(edit.data, rival, rival_slot);
   menu_resources_into(edit.data, false);
+  if (in_guest_callback && !snes_image_edit_is_data_only(&edit)) {
+    snes_image_edit_cancel(&edit); return;
+  }
   if (!snes_image_edit_commit(&edit)) Die("Vehicle image changed unexpectedly");
+  FzeroGameplayActivateVehicles(&image_settings[group], g_snes->cart->rom);
+  selected_image = group;
+  selected_rival = rival;
+  selected_rival_slot = rival_slot;
   fprintf(stderr, "[vehicles] active %s (cohort %u)\n", vehicles[id].id, group);
 }
 void FzeroVehiclesLoaded(void) {

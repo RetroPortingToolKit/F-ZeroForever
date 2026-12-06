@@ -195,21 +195,28 @@ static void tuning_metadata(uint8_t *rom) {
       {0xfacd, 0x5a, 2}, {0xfad5, 0x5c, 2}, {0xfadd, 0x5e, 2},
       {0xfae5, 0x60, 2}, {0xfaed, 0x62, 1}};
   for (unsigned car = 0; car < 4; ++car) {
-    memcpy(turn[car], rom + 0x149ab + 30 * car, 30);
-    memcpy(acceleration[car], rom + 0x14a42 + 29 * car, 29);
     if (!FzeroDeluxeActive())
       continue;
     for (unsigned i = 0; i < sizeof(fields) / sizeof(*fields); ++i)
       memcpy(rom + 0xf0000 + car * 256 + fields[i][1],
              rom + fields[i][0] - 0x8000 + car * fields[i][2], fields[i][2]);
-    memcpy(rom + 0xf0063 + car * 256, turn[car], 19);
-    memcpy(rom + 0xf0076 + car * 256, acceleration[car], 19);
+    memcpy(rom + 0xf0063 + car * 256, rom + 0x149ab + 30 * car, 19);
+    memcpy(rom + 0xf0076 + car * 256, rom + 0x14a42 + 29 * car, 19);
   }
 }
-void FzeroGameplayActivateVehicles(const FzeroGameplaySettings *s, uint8_t *rom) {
+static void activate_tuning(const uint8_t *rom) {
+  for (unsigned car = 0; car < 4; ++car) {
+    memcpy(turn[car], rom + 0x149ab + 30 * car, 30);
+    memcpy(acceleration[car], rom + 0x14a42 + 29 * car, 29);
+  }
+}
+void FzeroGameplayPrepareVehicleImage(const FzeroGameplaySettings *s, uint8_t *rom) {
+  if (s->enabled & (1u << FZERO_RULE_TUNING)) tuning_metadata(rom);
+}
+void FzeroGameplayActivateVehicles(const FzeroGameplaySettings *s, const uint8_t *rom) {
   settings = *s;
   settings.enabled &= FZERO_RULE_ACTIVE_MASK;
-  if (FzeroRuleEnabled(FZERO_RULE_TUNING)) tuning_metadata(rom);
+  if (FzeroRuleEnabled(FZERO_RULE_TUNING)) activate_tuning(rom);
 }
 void FzeroGameplaySetSignature(const uint8_t hash[32]) { memcpy(signature,hash,32); }
 bool FzeroGameplayPrepare(uint8_t **rom, size_t *size) {
@@ -242,6 +249,7 @@ bool FzeroGameplayPrepare(uint8_t **rom, size_t *size) {
   if (FzeroRuleEnabled(FZERO_RULE_TUNING)) {
     apply(grown, settings.tuning);
     tuning_metadata(grown);
+    activate_tuning(grown);
   }
   if (FzeroRuleEnabled(FZERO_RULE_BOOST))
     apply(grown, 3 + settings.boost);

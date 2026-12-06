@@ -277,6 +277,7 @@ static void run_one_frame(void) {
     ++s_host_frames;FzeroLocalPublish();return;
   }
   FzeroVehiclesFrameSync();
+  FzeroTracksFrameSync();
   /* This host replays HDMA during deferred scanout. The clock-driven engine
    * must not also consume its tables while the CPU runs ahead of that frame. */
   snes_set_hdma_beam_enabled(g_snes, false);
