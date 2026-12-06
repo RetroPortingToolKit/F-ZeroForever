@@ -45,6 +45,8 @@ static unsigned roster[12], count, selected_image = 99;
 static void menu_resources(bool upload);
 static void menu_resources_into(uint8_t *rom, bool upload);
 static void rival_resources(bool upload);
+static bool in_guest_callback, pending_menu, pending_rival;
+static bool pending_menu_upload, pending_rival_upload;
 static void rival_compose(uint8_t *rom, unsigned id, unsigned slot);
 static unsigned selected_rival = 99;
 static unsigned selected_rival_slot = 99;
@@ -432,7 +434,8 @@ bool FzeroVehiclesPrepare(uint8_t **rom, size_t *size, char *error,
       for (unsigned slot = 0; slot < 4; ++slot)
         images[group][0xf009b + slot * 256] = 0x94;
     }
-    sha256_compute(images[group], IMAGE_SIZE, identity + 8 + group * 32);
+    ok = FzeroGameplayCanonicalHash(images[group], IMAGE_SIZE, &image_settings[group],
+                                   identity + 8 + group * 32);
   }
   for (unsigned i = 0; i < 4; ++i)
     free(raw[i]);
@@ -472,6 +475,9 @@ unsigned FzeroVehicleTurn(unsigned speed) {
                   [speed < 30 ? speed : 29];
 }
 void FzeroVehiclesSync(void) {
+  /* A callback can request another cohort, but its native caller may still
+   * exist. Full images (including code) are selected only between frames. */
+  if (in_guest_callback) return;
   if (!count || !g_snes || !g_snes->cart || g_snes->cart->romSize != IMAGE_SIZE)
     return;
   unsigned id = FzeroVehicleSelected();
@@ -510,6 +516,7 @@ void FzeroVehiclesSync(void) {
   fprintf(stderr, "[vehicles] active %s (cohort %u)\n", vehicles[id].id, group);
 }
 void FzeroVehiclesLoaded(void) {
+  pending_menu = pending_rival = pending_menu_upload = pending_rival_upload = false;
   if (count && g_ram[0x58] && g_ram[RIVAL_VERSION] != 1) {
     unsigned slot = g_ram[0xcf2], group = group_for(FzeroVehicleSelected());
     unsigned id = slot < 4 ? cohort[group][slot] : slot;
@@ -521,6 +528,20 @@ void FzeroVehiclesLoaded(void) {
   }
   selected_image = 99;
   FzeroVehiclesSync();
+}
+
+void FzeroVehiclesFrameSync(void) {
+  FzeroVehiclesSync();
+  if (pending_menu) {
+    bool upload = pending_menu_upload;
+    pending_menu = pending_menu_upload = false;
+    menu_resources(upload);
+  }
+  if (pending_rival) {
+    bool upload = pending_rival_upload;
+    pending_rival = pending_rival_upload = false;
+    rival_resources(upload);
+  }
 }
 
 /* Two native screen columns are a viewport onto the additive roster. The
@@ -612,6 +633,10 @@ static void rival_resources(bool upload) {
   if (!snes_image_edit_begin(&edit, g_snes->cart->rom, IMAGE_SIZE, "vehicle menu data"))
     Die("Cannot prepare vehicle menu data");
   rival_resources_into(edit.data, upload);
+  if (in_guest_callback && !snes_image_edit_is_data_only(&edit)) {
+    pending_rival = true; pending_rival_upload |= upload;
+    snes_image_edit_cancel(&edit); return;
+  }
   if (!snes_image_edit_commit(&edit)) Die("Vehicle menu data changed unexpectedly");
 }
 static void menu_resources_into(uint8_t *rom, bool upload) {
@@ -690,6 +715,10 @@ static void menu_resources(bool upload) {
   if (!snes_image_edit_begin(&edit, g_snes->cart->rom, IMAGE_SIZE, "vehicle menu data"))
     Die("Cannot prepare vehicle menu data");
   menu_resources_into(edit.data, upload);
+  if (in_guest_callback && !snes_image_edit_is_data_only(&edit)) {
+    pending_menu = true; pending_menu_upload |= upload;
+    snes_image_edit_cancel(&edit); return;
+  }
   if (!snes_image_edit_commit(&edit)) Die("Vehicle menu data changed unexpectedly");
 }
 
@@ -928,7 +957,7 @@ void FzeroVehiclesEndFrame(Ppu *ppu) {
   memcpy(ppu->vram + pane_obj_base, pane_obj_backup, sizeof(pane_obj_backup));
   pane_active = false;
 }
-static void menu_hook(CpuState *cpu, uint32_t pc) {
+static void menu_hook_body(CpuState *cpu, uint32_t pc) {
   if (pc == 0x1eb4e7) {
     /* Deluxe saves a four/eight-car number in its ghost header. Reserve bit
      * 7 for our stable identity; leave its recording/checksum format intact. */
@@ -1108,6 +1137,12 @@ static void menu_hook(CpuState *cpu, uint32_t pc) {
     cpu->_flag_N = (cpu->A & 128) != 0;
     interp_bridge_pre_opcode_redirect(0x00d54f);
   }
+}
+static void menu_hook(CpuState *cpu, uint32_t pc) {
+  bool previous = in_guest_callback;
+  in_guest_callback = true;
+  menu_hook_body(cpu, pc);
+  in_guest_callback = previous;
 }
 void FzeroVehiclesInstallHooks(void) {
   if (!count)

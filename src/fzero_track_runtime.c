@@ -213,9 +213,9 @@ static void current_course(void) {
     course = imported_course(active_pack, active_cup, order);
   }
   if (g_snes && g_snes->cart &&
-      !FzeroCourseHorizonFogMatches(course, g_snes->cart->rom, g_snes->cart->romSize)) {
+      !FzeroCourseHorizonFogMatches(course, g_snes->cart->rom, g_snes->cart->romImageSize)) {
     SnesImageEdit edit;
-    if (!snes_image_edit_begin(&edit, g_snes->cart->rom, g_snes->cart->romSize, "course horizon shading"))
+    if (!snes_image_edit_begin(&edit, g_snes->cart->rom, g_snes->cart->romImageSize, "course horizon shading"))
       Die("Cannot prepare the selected course shading");
     if (!FzeroCourseApplyHorizonFog(course, edit.data, edit.size)) {
       snes_image_edit_cancel(&edit); Die("Cannot apply the selected course shading");

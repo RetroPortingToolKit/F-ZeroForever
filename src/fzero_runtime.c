@@ -276,7 +276,7 @@ static void run_one_frame(void) {
     synchronize_hardware();s_next_frame_master=g_cpu.master_cycles+kMasterClocksPerFrame;
     ++s_host_frames;FzeroLocalPublish();return;
   }
-  FzeroVehiclesSync();
+  FzeroVehiclesFrameSync();
   /* This host replays HDMA during deferred scanout. The clock-driven engine
    * must not also consume its tables while the CPU runs ahead of that frame. */
   snes_set_hdma_beam_enabled(g_snes, false);

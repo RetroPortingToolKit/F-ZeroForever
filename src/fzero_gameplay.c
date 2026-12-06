@@ -36,11 +36,43 @@ const FzeroGameplaySettings *FzeroGameplaySettingsCurrent(void) {
 }
 const char *FzeroGameplayError(void) { return error; }
 const uint8_t *FzeroGameplaySignature(void) { return signature; }
-static void sign_program(const uint8_t *rom, size_t size) {
+bool FzeroGameplayCanonicalHash(const uint8_t *rom, size_t size,
+    const FzeroGameplaySettings *configuration, uint8_t hash[32]) {
+  uint8_t *canonical = malloc(size);
+  if (!canonical) return false;
+  memcpy(canonical, rom, size);
+  for (unsigned rule = 0; rule < FZERO_RULE_COUNT; ++rule) {
+    if (!(configuration->enabled & FZERO_RULE_ACTIVE_MASK & (1u << rule))) continue;
+    unsigned patch = rule < 3 ? rule * 3 + (rule == 0 ? configuration->tuning :
+        rule == 1 ? configuration->boost : configuration->exhaust)
+        : rule + 6 + (rule > FZERO_RULE_RAINBOW);
+    const RulePatch *p = &rule_patches[FzeroDeluxeActive()][patch];
+    for (unsigned i = 0; i < p->count; ++i) {
+      const RuleWrite *w = &p->writes[i];
+      if (patch != 9 && patch != 12 && patch != 17 && patch != 20 && patch != 21 &&
+          w->offset != 0x16f6) continue;
+      if (w->offset > size || w->size > size - w->offset) { free(canonical); return false; }
+      memcpy(canonical + w->offset, w->data, w->size);
+    }
+  }
+  /* Legend installed this common movement branch after the patch groups. */
+  if (configuration->enabled & (1u << FZERO_RULE_LEGEND)) {
+    if (size <= 0x16f6) { free(canonical); return false; }
+    canonical[0x16f6] = 0x80;
+  }
+  sha256_compute(canonical, size, hash);
+  free(canonical);
+  return true;
+}
+static bool sign_program(const uint8_t *rom, size_t size) {
   /* Bump the adapter version when a host rule changes its guest semantics. */
   uint8_t key[36] = {4, 0, 0, 0};
-  sha256_compute(rom, size, key + 4);
+  if (!FzeroGameplayCanonicalHash(rom, size, &settings, key + 4)) {
+    snprintf(error, sizeof(error), "Cannot prepare records identity");
+    return false;
+  }
   sha256_compute(key, sizeof(key), signature);
+  return true;
 }
 void FzeroGameplayConfigure(const FzeroGameplaySettings *s, bool vehicles,
                             bool courses) {
@@ -197,8 +229,7 @@ bool FzeroGameplayPrepare(uint8_t **rom, size_t *size) {
   }
   if (!settings.enabled) {
     if (!FzeroMsuApplyConfigured(rom,size)) { snprintf(error,sizeof(error),"%.190s",FzeroMsuError());return false; }
-    sign_program(*rom, *size);
-    return true;
+    return sign_program(*rom, *size);
   }
   uint8_t *grown = realloc(*rom, 0x400000);
   if (!grown) {
@@ -228,7 +259,7 @@ bool FzeroGameplayPrepare(uint8_t **rom, size_t *size) {
     apply(grown, patch);
   }
   if (!FzeroMsuApplyConfigured(rom,size)) { snprintf(error,sizeof(error),"%.190s",FzeroMsuError());return false; }
-  sign_program(*rom, *size);
+  if (!sign_program(*rom, *size)) return false;
   fprintf(
       stderr,
       "[cgp-rules] enabled=%08x profiles=%u,%u,%u bs-cars=%d bs-tracks=%d\n",
@@ -524,12 +555,11 @@ void FzeroGameplayInstallHooks(void) {
     if (patch >= 26 || patch == 9 || patch == 12 || patch == 17 || patch == 20 || patch == 21) continue;
     const RulePatch *p = &rule_patches[FzeroDeluxeActive()][patch];
     for (unsigned j = 0; j < p->count; ++j)
-      if (p->writes[j].size && p->writes[j].offset != 0x16f6 &&
-          !snes_program_sources_describe_range(p->writes[j].offset, p->writes[j].size, fzero_rules[rule].name))
-        Die("Cannot describe the selected gameplay plan");
+      if (p->writes[j].size && p->writes[j].offset != 0x16f6)
+        (void)snes_program_sources_describe_range(p->writes[j].offset, p->writes[j].size, fzero_rules[rule].name);
   }
-  if (FzeroVehiclesActive() && !snes_program_sources_describe_range(0, 0x400000, "vehicle image composition"))
-    Die("Cannot describe the selected vehicle plan");
+  if (FzeroVehiclesActive())
+    (void)snes_program_sources_describe_range(0, 0x400000, "vehicle image composition");
   snes_mod_operand_clear_all();
   if (FzeroRuleEnabled(FZERO_RULE_ANIMATION) && !snes_mod_operand_set(0x00d2c1, 0xff))
     Die("Animation operand is missing");

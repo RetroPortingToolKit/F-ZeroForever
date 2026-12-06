@@ -116,10 +116,7 @@ bool FzeroLocalConfigure(FzeroVersusConfig c) {
   for(unsigned i=0;i<c.player_count;++i)if(c.machine[i]>=FZERO_MACHINE_COUNT || !FzeroMachineAvailable(tables(),c.machine[i]))return false;
   FzeroLocalShutdown();config=c;enabled=fast_setup=true;++epoch;
   if(!FzeroLocalUi()) {FzeroLocalShutdown();return false;}
-  /* Resource loader hooks are interpreted-opcode hooks. Keep native setup
-   * on the byte interpreter so a compiled call cannot bypass configuration.
-   * Gameplay never executes this CPU after the authoritative handoff. */
-  interp_bridge_set_scheduler_aot_policy(0);
+  /* Exclude only compiled bodies that cover the setup callback. */
   snes_program_sources_require_hook(0x009f08, course_config, "fzero_local");
   return true;
 }
@@ -309,7 +306,6 @@ bool FzeroLocalRestore(const void *input,size_t size) {
   menu_owner=p[33];
   sound=(FzeroSoundState){.music=p[30],.landing=p[31],.phase=(p[32]&15)==8?255:p[32]&15,
       .lap={p[34],p[35],p[40],p[41]},.lap_beep=p[36]};
-  interp_bridge_set_scheduler_aot_policy(0);
   snes_program_sources_require_hook(0x009f08, course_config, "fzero_local");
   return true;
 }
