@@ -112,7 +112,6 @@ static const uint8_t patch_hash[32] = {
   0xbc,0x5f,0x36,0x70,0x3a,0xad,0xb5,0x88,0x44,0xe6,0x7c,0x54,0x56,0x41,0x35,0x32};
 /* A non-NULL empty program prevents calls into stock/Deluxe AOT routines
  * whose baked-in instructions would bypass the imported patch. */
-static const DispatchEntry patched_program[1] = {{0}};
 
 bool FzeroMsuActive(void) { return active; }
 const char *FzeroMsuError(void) { return error; }
@@ -337,11 +336,9 @@ bool FzeroMsuPrepare(uint8_t **rom, size_t *size, const char *pack, const char *
   }
   if (pos + 3 != count || memcmp(patch + pos, "EOF", 3)) { free(mapped); goto invalid; }
   free(*rom); *rom = mapped; *size = mapped_size;
-  cpu_select_program(patched_program, 0, NULL, 0);
-  interp_bridge_set_scheduler_aot_policy(0);
   set_pack(base);
   active = true;
-  fprintf(stderr, "[fzero-msu1] Conn/Cubear v11 active; patched cartridge runs through the interpreter\n");
+  fprintf(stderr, "[fzero-msu1] Conn/Cubear v11 active; native module with selective interpreter fallback\n");
   return true;
 invalid:
   snprintf(error, sizeof(error), "Unsupported MSU-1 patch or path. Expected Conn/Cubear v11 (709-byte IPS); no ROM changes applied.");

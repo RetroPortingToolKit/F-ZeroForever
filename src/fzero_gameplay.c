@@ -9,6 +9,9 @@
 #include "fzero_tracks.h"
 #include "fzero_vehicles.h"
 #include "sha256.h"
+#include "mod_hook.h"
+#include "mod_operand.h"
+#include "program_sources.h"
 #include "snes/interp_bridge.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,7 +21,6 @@ static FzeroGameplaySettings settings;
 static bool cars, tracks;
 static char error[192];
 static uint8_t signature[32];
-static const DispatchEntry patched_program[1] = {{0}};
 static uint8_t turn[4][30], acceleration[4][29];
 static uint8_t native_frequency[45];
 static uint16_t class_last_input;
@@ -142,8 +144,12 @@ static void up_magnet(CpuState *cpu) {
 }
 static void apply(uint8_t *rom, unsigned patch) {
   const RulePatch *p = &rule_patches[FzeroDeluxeActive()][patch];
-  for (unsigned i = 0; i < p->count; ++i)
+  /* These changes are declared operands/hooks, identical in both tiers. */
+  if (patch == 9 || patch == 12 || patch == 17 || patch == 20 || patch == 21) return;
+  for (unsigned i = 0; i < p->count; ++i) {
+    if (p->writes[i].offset == 0x16f6) continue;
     memcpy(rom + p->writes[i].offset, p->writes[i].data, p->writes[i].size);
+  }
 }
 static void tuning_metadata(uint8_t *rom) {
   /* Deluxe unpacks the stock column tables into one record per vehicle.
@@ -221,16 +227,6 @@ bool FzeroGameplayPrepare(uint8_t **rom, size_t *size) {
     unsigned patch = rule + 6 + (rule > FZERO_RULE_RAINBOW);
     apply(grown, patch);
   }
-  /* Legend's higher speeds need the common extended movement range, even
-   * without selecting a vehicle rebalance. This is the independent CGP
-   * velocity-limit change, not its vehicle tables. */
-  if (FzeroRuleEnabled(FZERO_RULE_LEGEND))
-    grown[0x16f6] = 0x80;
-  /* These bytes are independently assembled mechanics, not a donor engine.
-   * No compiled routine may bypass them. The canonical presentation, course,
-   * projection and save hooks remain installed in the shared runtime. */
-  cpu_select_program(patched_program, 0, NULL, 0);
-  interp_bridge_set_scheduler_aot_policy(0);
   if (!FzeroMsuApplyConfigured(rom,size)) { snprintf(error,sizeof(error),"%.190s",FzeroMsuError());return false; }
   sign_program(*rom, *size);
   fprintf(
@@ -489,52 +485,109 @@ static void rule_hook(CpuState *cpu, uint32_t pc) {
     break;
   }
 }
+static void compare_byte(CpuState *cpu, unsigned a, unsigned b) {
+  unsigned result = (a - b) & 255;
+  cpu->_flag_C = a >= b; cpu->_flag_Z = result == 0; cpu->_flag_N = (result >> 7) & 1;
+}
+uint32_t FzeroGameplayNativeHook(CpuState *cpu, uint32_t pc) {
+  switch (pc & 0x7fffff) {
+  case 0x0096f6:
+    return FzeroRuleEnabled(FZERO_RULE_LEGEND) || FzeroRuleEnabled(FZERO_RULE_TUNING) ||
+        FzeroVehiclesExtendedMovement() ? 0x973c : 0;
+  case 0x00bc6d:
+    if (FzeroRuleEnabled(FZERO_RULE_BOUNCE)) { accum(cpu, 10); return 0xbc72; }
+    break;
+  case 0x009968:
+    if (FzeroRuleEnabled(FZERO_RULE_LAPS)) {
+      compare_byte(cpu, cpu->X & 255, 0);
+      if (!(cpu->X & 255)) {
+        unsigned value = g_ram[0xd00]; accum(cpu, value);
+        if (value) { compare_byte(cpu, value, g_ram[0xad]); if (!cpu->_flag_Z) return 0x99bc; }
+      }
+      unsigned value = g_ram[0xb71 + (cpu->X & 255)]; accum(cpu, value);
+      compare_byte(cpu, value, g_ram[0xae]); return 0x996d;
+    }
+    break;
+  case 0x009e4a:
+    if (FzeroRuleEnabled(FZERO_RULE_RED_BUMPER) && !cpu->_flag_N) return 0x9e4f;
+    break;
+  }
+  return 0;
+}
 void FzeroGameplayInstallHooks(void) {
+  /* Attribute changed recorded spans to the selected plan. Eligibility is
+   * still determined from the actual loaded image, never these labels. */
+  for (unsigned rule = 0; rule < FZERO_RULE_COUNT; ++rule) {
+    if (!FzeroRuleEnabled((FzeroRule)rule)) continue;
+    unsigned patch = rule < 3 ? rule * 3 + (rule == 0 ? settings.tuning : rule == 1 ? settings.boost : settings.exhaust)
+        : rule + 6 + (rule > FZERO_RULE_RAINBOW);
+    if (patch >= 26 || patch == 9 || patch == 12 || patch == 17 || patch == 20 || patch == 21) continue;
+    const RulePatch *p = &rule_patches[FzeroDeluxeActive()][patch];
+    for (unsigned j = 0; j < p->count; ++j)
+      if (p->writes[j].size && p->writes[j].offset != 0x16f6 &&
+          !snes_program_sources_describe_range(p->writes[j].offset, p->writes[j].size, fzero_rules[rule].name))
+        Die("Cannot describe the selected gameplay plan");
+  }
+  if (FzeroVehiclesActive() && !snes_program_sources_describe_range(0, 0x400000, "vehicle image composition"))
+    Die("Cannot describe the selected vehicle plan");
+  snes_mod_operand_clear_all();
+  if (FzeroRuleEnabled(FZERO_RULE_ANIMATION) && !snes_mod_operand_set(0x00d2c1, 0xff))
+    Die("Animation operand is missing");
+  if (FzeroRuleEnabled(FZERO_RULE_HITBOX) &&
+      (!snes_mod_operand_set(0x00bbd2, 0x16) || !snes_mod_operand_set(0x00bbd7, 0x26)))
+    Die("Collision operands are missing");
+  const unsigned native[] = {0x0096f6, 0x00bc6d, 0x009968, 0x009e4a};
+  for (unsigned i = 0; i < sizeof(native)/sizeof(*native); ++i) {
+    /* session_reset clears interpreter registrations, including wrappers
+     * whose generated native flag was armed in the previous machine. */
+    if (!snes_mod_hook_arm(native[i], false) || !snes_mod_hook_arm(native[i], true))
+      Die("Gameplay hook is missing");
+  }
   class_last_input = 0;
   class_hold = 0;
   if (FzeroDeluxeActive() && !tracks)
-    interp_bridge_set_pre_opcode_hook(0x1eb805, rule_hook);
+    snes_program_sources_require_hook(0x1eb805, rule_hook, "fzero_gameplay");
   if (FzeroDeluxeActive() && !cars) {
-    interp_bridge_set_pre_opcode_hook(0x1ec740, rule_hook);
-    interp_bridge_set_pre_opcode_hook(0x1ed04f, rule_hook);
+    snes_program_sources_require_hook(0x1ec740, rule_hook, "fzero_gameplay");
+    snes_program_sources_require_hook(0x1ed04f, rule_hook, "fzero_gameplay");
   }
   if (has_fall_down()) {
-    interp_bridge_set_pre_opcode_hook(0x008976, rule_hook);
+    snes_program_sources_require_hook(0x008976, rule_hook, "fzero_gameplay");
     const unsigned sites[] = {0x0091e6, 0x0098f5, 0x00ba20, 0x00e70b};
     for (unsigned i = 0; i < sizeof(sites) / sizeof(*sites); ++i)
-      interp_bridge_set_pre_opcode_hook(sites[i], rule_hook);
+      snes_program_sources_require_hook(sites[i], rule_hook, "fzero_gameplay");
   }
   if (available_rule(FZERO_RULE_UP_MAGNET)) {
-    interp_bridge_set_pre_opcode_hook(0x009c55, rule_hook);
-    interp_bridge_set_pre_opcode_hook(0x009c6b, rule_hook);
+    snes_program_sources_require_hook(0x009c55, rule_hook, "fzero_gameplay");
+    snes_program_sources_require_hook(0x009c6b, rule_hook, "fzero_gameplay");
   }
   if (FzeroRuleEnabled(FZERO_RULE_MSU))
-    interp_bridge_set_pre_opcode_hook(CGP_MSU_SELECTOR, rule_hook);
+    snes_program_sources_require_hook(CGP_MSU_SELECTOR, rule_hook, "fzero_gameplay");
   if (available_rule(FZERO_RULE_DMAG)) {
-    interp_bridge_set_pre_opcode_hook(0x00b8e6, rule_hook);
+    snes_program_sources_require_hook(0x00b8e6, rule_hook, "fzero_gameplay");
     const unsigned sites[] = {0x0098b1, 0x0098bc, 0x0098ce, 0x0098f1, 0x0098f9, 0x009b59};
     for (unsigned i = 0; i < sizeof(sites) / sizeof(*sites); ++i)
-      interp_bridge_set_pre_opcode_hook(sites[i], rule_hook);
-    if (!FzeroDeluxeActive()) interp_bridge_set_pre_opcode_hook(0x009292, rule_hook);
+      snes_program_sources_require_hook(sites[i], rule_hook, "fzero_gameplay");
+    if (!FzeroDeluxeActive()) snes_program_sources_require_hook(0x009292, rule_hook, "fzero_gameplay");
   }
   if (FzeroRuleEnabled(FZERO_RULE_TUNING) || FzeroVehiclesActive() || available_rule(FZERO_RULE_DMAG))
-    interp_bridge_set_pre_opcode_hook(0x00b890, rule_hook);
+    snes_program_sources_require_hook(0x00b890, rule_hook, "fzero_gameplay");
   if (FzeroDeluxeActive()) {
     if (FzeroRuleEnabled(FZERO_RULE_TUNING) || FzeroVehiclesActive() ||
         FzeroRuleEnabled(FZERO_RULE_LEGEND))
-      interp_bridge_set_pre_opcode_hook(0x1eacf0, rule_hook);
+      snes_program_sources_require_hook(0x1eacf0, rule_hook, "fzero_gameplay");
     if (FzeroRuleEnabled(FZERO_RULE_EXHAUST) || FzeroVehiclesActive())
-      interp_bridge_set_pre_opcode_hook(0x1eadde, rule_hook);
+      snes_program_sources_require_hook(0x1eadde, rule_hook, "fzero_gameplay");
     if (available_rule(FZERO_RULE_DMAG))
-      interp_bridge_set_pre_opcode_hook(0x1eac6d, rule_hook);
+      snes_program_sources_require_hook(0x1eac6d, rule_hook, "fzero_gameplay");
   }
   if (FzeroRuleEnabled(FZERO_RULE_LEGEND)) {
-    interp_bridge_set_pre_opcode_hook(0x038841, rule_hook);
+    snes_program_sources_require_hook(0x038841, rule_hook, "fzero_gameplay");
     if (FzeroDeluxeActive())
-      interp_bridge_set_pre_opcode_hook(0x1ec835, rule_hook);
-    interp_bridge_set_pre_opcode_hook(0x00d432, rule_hook);
-    interp_bridge_set_pre_opcode_hook(0x00d54c, rule_hook);
-    interp_bridge_set_pre_opcode_hook(0x0094ce, rule_hook);
+      snes_program_sources_require_hook(0x1ec835, rule_hook, "fzero_gameplay");
+    snes_program_sources_require_hook(0x00d432, rule_hook, "fzero_gameplay");
+    snes_program_sources_require_hook(0x00d54c, rule_hook, "fzero_gameplay");
+    snes_program_sources_require_hook(0x0094ce, rule_hook, "fzero_gameplay");
   }
 }
 uint16_t FzeroGameplayMenuInput(uint16_t input, const uint8_t *ram) {

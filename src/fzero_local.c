@@ -1,3 +1,4 @@
+#include "program_sources.h"
 #include "fzero_local.h"
 #include "fzero_machine.h"
 #include "fzero_vehicles.h"
@@ -119,7 +120,7 @@ bool FzeroLocalConfigure(FzeroVersusConfig c) {
    * on the byte interpreter so a compiled call cannot bypass configuration.
    * Gameplay never executes this CPU after the authoritative handoff. */
   interp_bridge_set_scheduler_aot_policy(0);
-  interp_bridge_set_pre_opcode_hook(0x009f08,course_config);
+  snes_program_sources_require_hook(0x009f08, course_config, "fzero_local");
   return true;
 }
 static uint16_t auto_word(uint32_t runner) {
@@ -309,7 +310,7 @@ bool FzeroLocalRestore(const void *input,size_t size) {
   sound=(FzeroSoundState){.music=p[30],.landing=p[31],.phase=(p[32]&15)==8?255:p[32]&15,
       .lap={p[34],p[35],p[40],p[41]},.lap_beep=p[36]};
   interp_bridge_set_scheduler_aot_policy(0);
-  interp_bridge_set_pre_opcode_hook(0x009f08,course_config);
+  snes_program_sources_require_hook(0x009f08, course_config, "fzero_local");
   return true;
 }
 

@@ -1,3 +1,4 @@
+#include "program_sources.h"
 /*
  * F-Zero (SNES) game-side runtime for SNESRecomp.
  *
@@ -716,7 +717,7 @@ static void session_reset(void) {
   FzeroTracksMenuReset();
   s_wide_projection_accepts = 0;
   interp_bridge_set_pre_opcode_hook(0, NULL);
-  interp_bridge_set_pre_opcode_hook(0x00dcc6, widened_projection);
+  snes_program_sources_require_hook(0x00dcc6, widened_projection, "fzero_runtime");
   FzeroTracksInstallHooks();
   FzeroGameplayInstallHooks();
   FzeroVehiclesInstallHooks();

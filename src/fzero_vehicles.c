@@ -1,3 +1,4 @@
+#include "program_sources.h"
 #include "fzero_vehicles.h"
 #include "common_rtl.h"
 #include "content_pack.h"
@@ -42,8 +43,9 @@ static uint8_t *stock_image, *art[3], *images[4];
 static FzeroGameplaySettings choices, image_settings[4];
 static unsigned roster[12], count, selected_image = 99;
 static void menu_resources(bool upload);
+static void menu_resources_into(uint8_t *rom, bool upload);
 static void rival_resources(bool upload);
-static void rival_compose(unsigned id, unsigned slot);
+static void rival_compose(uint8_t *rom, unsigned id, unsigned slot);
 static unsigned selected_rival = 99;
 static unsigned selected_rival_slot = 99;
 static uint8_t race_acceleration[4][4][29], race_turn[4][4][30];
@@ -452,9 +454,6 @@ bool FzeroVehiclesPrepare(uint8_t **rom, size_t *size, char *error,
   uint8_t hash[32];
   sha256_compute(identity, sizeof(identity), hash);
   FzeroGameplaySetSignature(hash);
-  static const DispatchEntry empty[1] = {{0}};
-  cpu_select_program(empty, 0, NULL, 0);
-  interp_bridge_set_scheduler_aot_policy(0);
   fprintf(stderr, "[vehicles] %u identities; CGP packs=%u rebalances=%u\n",
           count, choices.vehicle_packs, choices.stock_rebalance);
   return true;
@@ -496,14 +495,18 @@ void FzeroVehiclesSync(void) {
   if (group == selected_image && rival == selected_rival &&
       (rival >= 12 || rival_slot == selected_rival_slot))
     return;
-  memcpy(g_snes->cart->rom, images[group], IMAGE_SIZE);
-  FzeroGameplayActivateVehicles(&image_settings[group], g_snes->cart->rom);
+  SnesImageEdit edit;
+  if (!snes_image_edit_begin(&edit, g_snes->cart->rom, IMAGE_SIZE, "vehicle cohort/rival"))
+    Die("Cannot prepare the selected vehicle");
+  memcpy(edit.data, images[group], IMAGE_SIZE);
+  FzeroGameplayActivateVehicles(&image_settings[group], edit.data);
   selected_image = group;
   selected_rival = rival;
   selected_rival_slot = rival_slot;
   if (rival < 12)
-    rival_compose(rival, rival_slot);
-  menu_resources(false);
+    rival_compose(edit.data, rival, rival_slot);
+  menu_resources_into(edit.data, false);
+  if (!snes_image_edit_commit(&edit)) Die("Vehicle image changed unexpectedly");
   fprintf(stderr, "[vehicles] active %s (cohort %u)\n", vehicles[id].id, group);
 }
 void FzeroVehiclesLoaded(void) {
@@ -551,9 +554,9 @@ static void pointer(uint8_t *p, unsigned offset) {
   p[1] = bus >> 8;
   p[2] = bus >> 16;
 }
-static void rival_compose(unsigned id, unsigned slot) {
+static void rival_compose(uint8_t *rom, unsigned id, unsigned slot) {
   unsigned group = group_for(id), original = vehicles[id].slot;
-  uint8_t *rom = g_snes->cart->rom, *record = rom + 0xf0000 + slot * 256;
+  uint8_t *record = rom + 0xf0000 + slot * 256;
   memcpy(rom + RIVAL_ART, images[group] + 0x40000 + original * 0x8000, 0x8000);
   memcpy(record, images[group] + 0xf0000 + original * 256, 256);
   record[0] = (uint8_t)(address(RIVAL_ART) >> 16);
@@ -562,14 +565,13 @@ static void rival_compose(unsigned id, unsigned slot) {
   pointer(record + 0x97, RIVAL_PALETTES);
   /* Allow the rival's authored top speed without changing the player's
    * identity-owned acceleration, steering, boost or exhaust tables. */
-  if (group) rom[0x16f6] = 0x80;
+  /* Extended movement is the declared $96F6 hook, never a live opcode write. */
 }
 static unsigned rival_id(unsigned position) {
   unsigned index = g_ram[RIVAL_FIRST] + position;
   return index < count ? roster[index] : 99;
 }
-static void rival_resources(bool upload) {
-  uint8_t *rom = g_snes->cart->rom;
+static void rival_resources_into(uint8_t *rom, bool upload) {
   static const unsigned tiles[] = {0x164, 0x167, 0x16a, 0x16d,
                                     0x184, 0x187, 0x18a, 0x18d};
   for (unsigned position = 0; position < 8; ++position) {
@@ -604,10 +606,17 @@ static void rival_resources(bool upload) {
     }
   }
 }
-static void menu_resources(bool upload) {
+static void rival_resources(bool upload) {
+  if (!count || !g_snes || !g_snes->cart || !images[0]) return;
+  SnesImageEdit edit;
+  if (!snes_image_edit_begin(&edit, g_snes->cart->rom, IMAGE_SIZE, "vehicle menu data"))
+    Die("Cannot prepare vehicle menu data");
+  rival_resources_into(edit.data, upload);
+  if (!snes_image_edit_commit(&edit)) Die("Vehicle menu data changed unexpectedly");
+}
+static void menu_resources_into(uint8_t *rom, bool upload) {
   if (!count || !g_snes || !g_snes->cart || !images[0])
     return;
-  uint8_t *rom = g_snes->cart->rom;
   static const unsigned tile_base[8] = {0, 0x30, 0x60, 0x0a,
                                         5, 0x35, 0x65, 0x3a};
   static const unsigned tile_source[15] = {
@@ -673,7 +682,15 @@ static void menu_resources(bool upload) {
     unsigned ram_address = (dest[2] == 0x7f ? 0x10000 : 0) + read16(dest);
     memcpy(g_ram + ram_address, rom + dim, 32);
   }
-  rival_resources(upload);
+  rival_resources_into(rom, upload);
+}
+static void menu_resources(bool upload) {
+  if (!count || !g_snes || !g_snes->cart || !images[0]) return;
+  SnesImageEdit edit;
+  if (!snes_image_edit_begin(&edit, g_snes->cart->rom, IMAGE_SIZE, "vehicle menu data"))
+    Die("Cannot prepare vehicle menu data");
+  menu_resources_into(edit.data, upload);
+  if (!snes_image_edit_commit(&edit)) Die("Vehicle menu data changed unexpectedly");
 }
 
 /* The guest's eight display slots still own selection, dimming, sprite
@@ -1099,7 +1116,7 @@ void FzeroVehiclesInstallHooks(void) {
                             0x1ed04f, 0x1ec831, 0x00d54c, 0x00c163, 0x1ec4da,
                             0x1eb4e7, 0x1eb24f, 0x1eb3f3, 0x00a1ac};
   for (unsigned i = 0; i < sizeof(sites) / sizeof(*sites); ++i)
-    interp_bridge_set_pre_opcode_hook(sites[i], menu_hook);
+    snes_program_sources_require_hook(sites[i], menu_hook, "fzero_vehicles");
 }
 
 uint8_t *FzeroVehicleVersusImage(const uint8_t *stock,size_t size,unsigned group,char *error,size_t cap) {
@@ -1114,4 +1131,9 @@ uint8_t *FzeroVehicleVersusImage(const uint8_t *stock,size_t size,unsigned group
   uint8_t *image=calloc(1,IMAGE_SIZE);
   if(!image) {free(source);snprintf(error,cap,"Cannot allocate vehicle profile");return NULL;}
   memcpy(image,source,length);free(source);FzeroGameplayBuildVehicleProfile(image,group);return image;
+}
+
+bool FzeroVehiclesExtendedMovement(void) {
+  return (selected_image > 0 && selected_image < 4) ||
+      (selected_rival < 12 && group_for(selected_rival) > 0);
 }

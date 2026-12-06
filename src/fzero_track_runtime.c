@@ -13,6 +13,7 @@
 #include "snes/cart.h"
 #include "snes/snes.h"
 #include "sha256.h"
+#include "program_sources.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -211,8 +212,16 @@ static void current_course(void) {
     unsigned order = test ? (unsigned)strtoul(test, NULL, 10) : g_ram[0x53];
     course = imported_course(active_pack, active_cup, order);
   }
-  if (g_snes && g_snes->cart)
-    FzeroCourseApplyHorizonFog(course, g_snes->cart->rom, g_snes->cart->romSize);
+  if (g_snes && g_snes->cart &&
+      !FzeroCourseHorizonFogMatches(course, g_snes->cart->rom, g_snes->cart->romSize)) {
+    SnesImageEdit edit;
+    if (!snes_image_edit_begin(&edit, g_snes->cart->rom, g_snes->cart->romSize, "course horizon shading"))
+      Die("Cannot prepare the selected course shading");
+    if (!FzeroCourseApplyHorizonFog(course, edit.data, edit.size)) {
+      snes_image_edit_cancel(&edit); Die("Cannot apply the selected course shading");
+    }
+    if (!snes_image_edit_commit(&edit)) Die("Course shading changed unexpectedly");
+  }
 }
 bool FzeroTracksPrepare(uint8_t **rom, size_t *size, bool deluxe, const char *deluxe_path) {
   for (unsigned i = 0; i < imported_count; ++i)
@@ -271,9 +280,6 @@ bool FzeroTracksPrepare(uint8_t **rom, size_t *size, bool deluxe, const char *de
     return false;
   if (!FzeroVehiclesPrepare(rom,size,error,sizeof(error))) { FzeroTracksReport(error); return false; }
   if (FzeroTracksStateActive()) {
-    /* Preserve the pre-migration modified-course floor. Guarded native
-     * dispatch and declared hook coverage are separate qualification work. */
-    interp_bridge_set_scheduler_aot_policy(0);
     /* Snapshot indices depend on both resource bytes and stable IDs/order.
      * Hash only initialized manifest records, never a pointer or file path. */
     uint8_t hashes[CP_PACKS * 32 + 73] = {0};

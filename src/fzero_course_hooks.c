@@ -1,3 +1,4 @@
+#include "program_sources.h"
 #include "fzero_course_runtime.h"
 #include "fzero_tracks.h"
 #include "fzero_deluxe.h"
@@ -306,7 +307,7 @@ static void title_hook(CpuState *cpu, uint32_t pc) {
 }
 void FzeroTracksInstallHooks(void) {
   if (FzeroTitleHash())
-    interp_bridge_set_pre_opcode_hook(0x0380f5, title_hook);
+    snes_program_sources_require_hook(0x0380f5, title_hook, "fzero_course_hooks");
   if (!FzeroTracksActive())
     return;
   const uint32_t sites[] = {0x009f08, 0x009f1b, 0x009f28, 0x009f4c, 0x00a0b0, 0x00a10d, 0x00a11d,
@@ -314,11 +315,11 @@ void FzeroTracksInstallHooks(void) {
                             0x00a30d, 0x008e36, 0x009c9a, 0x00eb90, 0x00da04, 0x0088d3, 0x008bb4,
                             0x00cba5, 0x009a6b, 0x00b4a9, 0x00c1cf, 0x00f7e6};
   for (unsigned i = 0; i < sizeof(sites) / sizeof(*sites); ++i)
-    interp_bridge_set_pre_opcode_hook(sites[i], course_hook);
+    snes_program_sources_require_hook(sites[i], course_hook, "fzero_course_hooks");
   if (FzeroDeluxeActive()) {
-    interp_bridge_set_pre_opcode_hook(0x00abcb, course_hook);
-    interp_bridge_set_pre_opcode_hook(0x1ea7fa, course_hook);
-    interp_bridge_set_pre_opcode_hook(0x1eba88, course_hook);
-    interp_bridge_set_pre_opcode_hook(0x1ebbf7, course_hook);
+    snes_program_sources_require_hook(0x00abcb, course_hook, "fzero_course_hooks");
+    snes_program_sources_require_hook(0x1ea7fa, course_hook, "fzero_course_hooks");
+    snes_program_sources_require_hook(0x1eba88, course_hook, "fzero_course_hooks");
+    snes_program_sources_require_hook(0x1ebbf7, course_hook, "fzero_course_hooks");
   }
 }
