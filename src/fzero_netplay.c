@@ -3,6 +3,7 @@
 #include "fzero_netplay_mods.h"
 #include "fzero_capture.h"
 #include "fzero_build.h"
+#include "program_sources.h"
 #include "fzero_runtime.h"
 #include "fzero_tracks.h"
 #include "common_rtl.h"
@@ -104,14 +105,17 @@ static void trace_frame(void) {
 }
 
 int FzeroNetplayReady(char *reason,size_t cap) {
-  (void)reason;(void)cap;
   if(!requested)return 1;
+  const char *native=snes_program_sources_fingerprint();
+  if(!native || !*native) {
+    snprintf(reason,cap,"The game is not ready to start a match yet.");return 0;
+  }
   if(configuration.slot_count>2)RtlSetMultitap(1,1);
   FzeroOnlineBeginPlayers(aspect,(unsigned)configuration.local_slot,(unsigned)configuration.slot_count);
   uint8_t content[32]={0};if(FzeroTracksStateActive())memcpy(content,FzeroTracksActiveHash(),32);
   char hex[65];for(unsigned i=0;i<32;++i)snprintf(hex+i*2,3,"%02x",content[i]);
-  snprintf(base_identity,sizeof(base_identity),"fzero-vs12;build=%s;catalog=%s;portable-scalar-v1;aspect=%u;players=%u",
-      FZERO_REPLAY_BUILD_ID,hex,aspect,(unsigned)configuration.slot_count);
+  snprintf(base_identity,sizeof(base_identity),"fzero-vs12;build=%s;catalog=%s;portable-scalar-v1;aspect=%u;players=%u;native=%s",
+      FZERO_REPLAY_BUILD_ID,hex,aspect,(unsigned)configuration.slot_count,native);
   const char *fixture=getenv("FZERO_TEST_ONLINE_FIXTURE");
   if(fixture && *fixture) {
     if(strcmp(fixture,"teleport") && strcmp(fixture,"crash"))return false;
