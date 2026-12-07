@@ -1,3 +1,4 @@
+#include "program_sources.h"
 #include "fzero_records.h"
 #include "fzero_course_runtime.h"
 #include "fzero_tracks.h"
@@ -295,13 +296,13 @@ static void record_hook(CpuState *cpu, uint32_t pc) {
 }
 void FzeroRecordsInstallHooks(void) {
   if (FzeroGameplaySettingsCurrent()->always_records) {
-    interp_bridge_set_pre_opcode_hook(0x0380fe, record_hook);
-    interp_bridge_set_pre_opcode_hook(0x038151, record_hook);
+    snes_program_sources_require_hook(0x0380fe, record_hook, "fzero_records");
+    snes_program_sources_require_hook(0x038151, record_hook, "fzero_records");
   }
   if (!FzeroTracksActive() && !FzeroGameplaySettingsCurrent()->always_records) return;
   const uint32_t stock[] = {0x03822e, 0x038271};
   const uint32_t deluxe[] = {0x1eef87, 0x1eefe7, 0x1ef024, 0x1eb805, 0x1eeb1a, 0x1eec0b, 0x1ee826};
   const uint32_t *sites = FzeroDeluxeActive() ? deluxe : stock;
   unsigned count = FzeroDeluxeActive() ? sizeof(deluxe)/sizeof(*deluxe) : sizeof(stock)/sizeof(*stock);
-  for (unsigned i = 0; i < count; ++i) interp_bridge_set_pre_opcode_hook(sites[i], record_hook);
+  for (unsigned i = 0; i < count; ++i) snes_program_sources_require_hook(sites[i], record_hook, "fzero_records");
 }

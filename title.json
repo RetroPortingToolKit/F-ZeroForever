@@ -203,6 +203,9 @@
           "file": "patches/bs-deluxe-usa.ips",
           "sha256": "2f0217a96209b5d9fd3f0f2ed348086fdc5002a478a9557d3fd522ff5fddd2f6"
         }
+      ],
+      "profiles": [
+        "recomp/bs_deluxe_coverage.json"
       ]
     }
   ],

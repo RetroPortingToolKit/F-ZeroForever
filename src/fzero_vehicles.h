@@ -8,6 +8,7 @@ bool FzeroVehiclesLoad(const uint8_t *stock, size_t size, char *error,
                        size_t cap);
 bool FzeroVehiclesPrepare(uint8_t **rom, size_t *size, char *error, size_t cap);
 void FzeroVehiclesSync(void);
+void FzeroVehiclesFrameSync(void);
 void FzeroVehiclesLoaded(void);
 void FzeroVehiclesInstallHooks(void);
 const char *FzeroVehicleIdentity(void);
@@ -28,3 +29,5 @@ void FzeroVehiclesEndFrame(struct Ppu *ppu);
 /* Independently verified artwork/card plus the same authored mechanics as1P.
  * Caller owns the returned 4MiB immutable resource image. No live image swap. */
 uint8_t *FzeroVehicleVersusImage(const uint8_t *stock,size_t size,unsigned group,char *error,size_t cap);
+
+bool FzeroVehiclesExtendedMovement(void);

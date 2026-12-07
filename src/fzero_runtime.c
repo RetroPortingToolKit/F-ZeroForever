@@ -1,3 +1,4 @@
+#include "program_sources.h"
 /*
  * F-Zero (SNES) game-side runtime for SNESRecomp.
  *
@@ -275,7 +276,8 @@ static void run_one_frame(void) {
     synchronize_hardware();s_next_frame_master=g_cpu.master_cycles+kMasterClocksPerFrame;
     ++s_host_frames;FzeroLocalPublish();return;
   }
-  FzeroVehiclesSync();
+  FzeroVehiclesFrameSync();
+  FzeroTracksFrameSync();
   /* This host replays HDMA during deferred scanout. The clock-driven engine
    * must not also consume its tables while the CPU runs ahead of that frame. */
   snes_set_hdma_beam_enabled(g_snes, false);
@@ -716,7 +718,7 @@ static void session_reset(void) {
   FzeroTracksMenuReset();
   s_wide_projection_accepts = 0;
   interp_bridge_set_pre_opcode_hook(0, NULL);
-  interp_bridge_set_pre_opcode_hook(0x00dcc6, widened_projection);
+  snes_program_sources_require_hook(0x00dcc6, widened_projection, "fzero_runtime");
   FzeroTracksInstallHooks();
   FzeroGameplayInstallHooks();
   FzeroVehiclesInstallHooks();

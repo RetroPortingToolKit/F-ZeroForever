@@ -44,6 +44,7 @@ const uint8_t *FzeroTracksActiveHash(void);
 const char *FzeroTracksActiveId(void);
 bool FzeroTracksSelectSaveRoot(void);
 void FzeroTracksMenuTick(uint8_t *ram, uint32_t previous_scene);
+void FzeroTracksFrameSync(void);
 
 uint16_t FzeroTracksMenuInput(uint16_t input, const uint8_t *ram);
 void FzeroTracksMenuState(uint8_t state[2], bool load);

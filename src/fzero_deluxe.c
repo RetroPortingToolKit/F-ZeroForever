@@ -99,10 +99,7 @@ bool FzeroDeluxePrepare(uint8_t **rom, size_t *size, bool enabled, const char *p
   *size = 0x100000;
   snes_program_module_select(&deluxe_g_program_module);
   active = true;
-  /* Preserve the pre-migration modified-image floor until guarded native
-   * dispatch and its hook coverage are qualified separately. */
-  interp_bridge_set_scheduler_aot_policy(0);
-  fprintf(stderr, "[bs-deluxe] USA 1.1 module selected; interpreter floor; separate 32 KiB saves\n");
+  fprintf(stderr, "[bs-deluxe] USA 1.1 native module selected; separate 32 KiB saves\n");
   return true;
 #endif
 }

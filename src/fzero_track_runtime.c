@@ -13,6 +13,7 @@
 #include "snes/cart.h"
 #include "snes/snes.h"
 #include "sha256.h"
+#include "program_sources.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -202,6 +203,27 @@ const FzeroCourse *FzeroTracksCourseAt(unsigned index, unsigned order) {
   const CpCup *cup = FzeroTracksRuntimeCup(index, &pack);
   return imported_course(pack, cup, order);
 }
+static bool pending_course_fog;
+static void apply_course_fog(bool frame_boundary) {
+  if (g_snes && g_snes->cart &&
+      !FzeroCourseHorizonFogMatches(course, g_snes->cart->rom, g_snes->cart->romImageSize)) {
+    SnesImageEdit edit;
+    if (!snes_image_edit_begin(&edit, g_snes->cart->rom, g_snes->cart->romImageSize, "course horizon shading"))
+      Die("Cannot prepare the selected course shading");
+    if (!FzeroCourseApplyHorizonFog(course, edit.data, edit.size)) {
+      snes_image_edit_cancel(&edit); Die("Cannot apply the selected course shading");
+    }
+    if (!frame_boundary && !snes_image_edit_is_data_only(&edit)) {
+      pending_course_fog = true;
+      snes_image_edit_cancel(&edit); return;
+    }
+    if (!snes_image_edit_commit(&edit)) Die("Course shading changed unexpectedly");
+  }
+  pending_course_fog = false;
+}
+void FzeroTracksFrameSync(void) {
+  if (pending_course_fog) apply_course_fog(true);
+}
 static void current_course(void) {
   course = NULL;
   if (FzeroRecordsDetail()) {
@@ -211,10 +233,10 @@ static void current_course(void) {
     unsigned order = test ? (unsigned)strtoul(test, NULL, 10) : g_ram[0x53];
     course = imported_course(active_pack, active_cup, order);
   }
-  if (g_snes && g_snes->cart)
-    FzeroCourseApplyHorizonFog(course, g_snes->cart->rom, g_snes->cart->romSize);
+  apply_course_fog(false);
 }
 bool FzeroTracksPrepare(uint8_t **rom, size_t *size, bool deluxe, const char *deluxe_path) {
+  pending_course_fog = false;
   for (unsigned i = 0; i < imported_count; ++i)
     free(imported[i].courses);
   imported_count = 0;
@@ -271,9 +293,6 @@ bool FzeroTracksPrepare(uint8_t **rom, size_t *size, bool deluxe, const char *de
     return false;
   if (!FzeroVehiclesPrepare(rom,size,error,sizeof(error))) { FzeroTracksReport(error); return false; }
   if (FzeroTracksStateActive()) {
-    /* Preserve the pre-migration modified-course floor. Guarded native
-     * dispatch and declared hook coverage are separate qualification work. */
-    interp_bridge_set_scheduler_aot_policy(0);
     /* Snapshot indices depend on both resource bytes and stable IDs/order.
      * Hash only initialized manifest records, never a pointer or file path. */
     uint8_t hashes[CP_PACKS * 32 + 73] = {0};

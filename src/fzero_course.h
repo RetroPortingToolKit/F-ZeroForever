@@ -58,3 +58,4 @@ bool FzeroCourseExtract(const uint8_t *rom, size_t size, const FzeroCourseLayout
 void FzeroCourseCyclePalette(const FzeroCourse *course, uint8_t palette[0xe0]);
 /* Authored native HDMA data, independent of HD rendering and texture filtering. */
 bool FzeroCourseApplyHorizonFog(const FzeroCourse *course, uint8_t *rom, size_t size);
+bool FzeroCourseHorizonFogMatches(const FzeroCourse *course, const uint8_t *rom, size_t size);
