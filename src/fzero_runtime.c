@@ -1214,6 +1214,11 @@ static const RtlGameInfo kFzeroGameInfo = {
     .title = "f_zero",
     .initialize = session_reset,
     .run_frame = run_one_frame,
+    /* run_one_frame runs the CPU, beam and coprocessors to the beam's own
+     * vblank edge. Undeclared, the shared audio tail pads every window shorter
+     * than 357,368 clocks (the boot field, each short-line field) and rebases
+     * the beam without walking it, so CPU and APU time leave the beam behind. */
+    .owns_master_clock = true,
     .draw_ppu_frame = fzero_host_raster,
     .save_name_prefix = "fzero",
     .state_save_extra = fzero_state_save_extra,
