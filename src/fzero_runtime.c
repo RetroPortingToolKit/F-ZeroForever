@@ -57,7 +57,6 @@ enum {
   kLinesPerFrame = 262u,
   kVblankStartLine = 225u,
   kMasterClocksPerFrame = kMasterClocksPerLine * kLinesPerFrame,
-  kFirstVblankMaster = kMasterClocksPerLine * kVblankStartLine,
   kMaximumSlicesPerFrame = 8192,
   kMaximumInterruptsPerFrame = 128,
   /* F-Zero's race screen splits the sky, the Mode 7 track and the HUD; a
@@ -134,6 +133,8 @@ static DmaChannel s_frame_dma_channels[8];
 
 static FzeroIrqEvent s_irq_events[kMaximumIrqEventsPerFrame];
 static uint8_t s_irq_event_count;
+/* Beam line at the window's NMI: 225 while the window stays on vblank. */
+static uint16_t s_window_start_v;
 
 /* The game-owned compositor handles wide output. Keep the shared PPU's
  * smaller widescreen buffers disabled. */
@@ -168,6 +169,33 @@ static uint16_t irq_vector_address(void) {
 static void synchronize_hardware(void) {
   snes_sync_master_clock(g_snes, g_cpu.master_cycles);
   cart_sync_coprocessors(g_snes->cart, g_cpu.master_cycles);
+}
+
+/* The master clock of the beam's next V=225, H=0: the vblank edge every host
+ * frame window ends on, and where the next one delivers its NMI. Taken from
+ * the beam, not a fixed 357,368-clock cadence: with the short line every other
+ * field is 4 clocks shorter, so a fixed cadence slides off vblank by 2 clocks
+ * a frame (a line every ~680 frames) until the raster splits leave the window.
+ * On V=225 H=0 itself it is the whole next field; line 224 always lasts 1364.
+ * A beam still owing clocks past that edge (an IRQ latch stopped its walk)
+ * takes the following field. */
+static uint64_t next_field_end(void) {
+  uint64_t clocks = snes_master_clocks_until_line(g_snes, kVblankStartLine);
+  if (!clocks)
+    clocks = (uint64_t)snes_master_clocks_until_line(g_snes, kVblankStartLine - 1u) +
+             kMasterClocksPerLine;
+  uint64_t end = g_snes->beamMasterLast + clocks;
+  while (end <= g_cpu.master_cycles) end += kMasterClocksPerFrame;
+  return end;
+}
+
+/* A frame in which the guest CPU stays parked: the beam, APU and coprocessors
+ * still run to the next vblank edge, so the next guest frame starts on it. */
+static void park_one_frame(void) {
+  g_cpu.master_cycles = next_field_end();
+  synchronize_hardware();
+  s_next_frame_master = g_cpu.master_cycles;
+  ++s_host_frames;
 }
 
 static int run_interrupt(uint16_t vector_address, uint64_t deadline) {
@@ -234,10 +262,7 @@ static bool run_main_slice(uint64_t deadline) {
 
 static void run_one_frame(void) {
   if (s_menu_audio_only && !FzeroOnlineEnabled()) {
-    g_cpu.master_cycles += kMasterClocksPerFrame;
-    synchronize_hardware();
-    s_next_frame_master = g_cpu.master_cycles + kMasterClocksPerFrame;
-    ++s_host_frames;
+    park_one_frame();
     return;
   }
   uint16_t pads[FZERO_MAX_PLAYERS];
@@ -261,8 +286,7 @@ static void run_one_frame(void) {
     snes_writeBBus(g_snes,0x40,selector && (g_ram[0x46]&7)!=5?0:g_ram[0x46]);
     snes_writeBBus(g_snes,0x41,click?0x40:0);
     snes_writeBBus(g_snes,0x42,0);snes_writeBBus(g_snes,0x43,0);
-    g_cpu.master_cycles+=kMasterClocksPerFrame;synchronize_hardware();
-    s_next_frame_master=g_cpu.master_cycles+kMasterClocksPerFrame;++s_host_frames;return;
+    park_one_frame();return;
   }
   if(FzeroOnlineEnabled()) {
     const char *fixture=getenv("FZERO_TEST_ONLINE_FIXTURE");
@@ -272,9 +296,7 @@ static void run_one_frame(void) {
   if(FzeroLocalTickInputs(pads)) {
     /* One host tick advances one shared race. Keep SPC/beam clocks running
      * for the single soundtrack; neither camera invokes a guest frame. */
-    g_cpu.master_cycles+=kMasterClocksPerFrame;
-    synchronize_hardware();s_next_frame_master=g_cpu.master_cycles+kMasterClocksPerFrame;
-    ++s_host_frames;FzeroLocalPublish();return;
+    park_one_frame();FzeroLocalPublish();return;
   }
   FzeroVehiclesFrameSync();
   FzeroTracksFrameSync();
@@ -291,8 +313,7 @@ static void run_one_frame(void) {
     if(online_title) {FzeroVsMenuRequested();FzeroVsMenuRestore(false);FzeroOnlineEnterVs();}
     /* Keep the single SPC/beam clock running while the CPU menu is parked,
      * just as during a versus pause. No stale native confirmation executes. */
-    g_cpu.master_cycles+=kMasterClocksPerFrame;synchronize_hardware();
-    s_next_frame_master=g_cpu.master_cycles+kMasterClocksPerFrame;++s_host_frames;return;
+    park_one_frame();return;
   }
   const uint32_t previous_scene = g_ram[0x54] | (uint32_t)g_ram[0x55] << 8 | (uint32_t)g_ram[0x56] << 16;
   if (!s_initialized) {
@@ -302,22 +323,22 @@ static void run_one_frame(void) {
     g_cpu.master_cycles = reset_master;
     g_cpu.coprocessor_master_cycles = reset_master;
     s_resume_pc = read_vector(0xfffcu);
-    /* The first interrupt edge is scanline 225, not the end of scanline 261.
-     * Keeping every recurring deadline on that beam phase matters for games
-     * that only work while $4212 reports vblank. */
-    s_next_frame_master = reset_master + kFirstVblankMaster;
     s_host_frames = 0;
     s_last_lle_result = 1;
     s_initialized = true;
     fprintf(stderr, "[fzero] boot RESET=$%06x\n", (unsigned)s_resume_pc);
   }
 
-  while (s_next_frame_master <= g_cpu.master_cycles)
-    s_next_frame_master += kMasterClocksPerFrame;
-  const uint64_t deadline = s_next_frame_master;
+  /* The window ends on the beam's next vblank edge (from reset: scanline 225,
+   * not the end of scanline 261). Keeping every deadline on that beam phase
+   * keeps the NMI at vblank and this field's raster splits inside the window;
+   * games also rely on it while $4212 reports vblank. */
+  const uint64_t deadline = next_field_end();
+  s_next_frame_master = deadline;
   unsigned slices = 0;
   unsigned interrupts = 0;
   s_irq_event_count = 0;
+  s_window_start_v = g_snes->vPos;
 
   if (s_host_frames > 0 && g_snes->nmiEnabled) {
     g_snes->inNmi = true;
@@ -404,7 +425,6 @@ static void run_one_frame(void) {
   }
 
   if (!s_host_frames) s_frame_hdmaen = g_snesrecomp_last_hdmaen;
-  s_next_frame_master += kMasterClocksPerFrame;
   s_host_frames++;
   FzeroTracksMenuTick(g_ram, previous_scene);
   FzeroLocalSetupTick(s_host_frames);
@@ -587,9 +607,9 @@ void FzeroDrawPpuFrame(void) {
   memcpy(cpu_dma_channels, g_dma->channel, sizeof(cpu_dma_channels));
 
   if (raster_trace_enabled()) {
-    fprintf(stderr, "[fzero-raster] frame=%u hdma=%02x events=%u",
-            s_host_frames ? s_host_frames - 1u : 0u, s_frame_hdmaen,
-            s_irq_event_count);
+    fprintf(stderr, "[fzero-raster] frame=%u start_v=%u hdma=%02x events=%u",
+            s_host_frames ? s_host_frames - 1u : 0u, s_window_start_v,
+            s_frame_hdmaen, s_irq_event_count);
     for (uint8_t i = 0; i < s_irq_event_count; i++) {
       unsigned changed = 0;
       for (size_t j = 0; j < sizeof(s_irq_events[i].changed); j++)
@@ -1194,6 +1214,11 @@ static const RtlGameInfo kFzeroGameInfo = {
     .title = "f_zero",
     .initialize = session_reset,
     .run_frame = run_one_frame,
+    /* run_one_frame runs the CPU, beam and coprocessors to the beam's own
+     * vblank edge. Undeclared, the shared audio tail pads every window shorter
+     * than 357,368 clocks (the boot field, each short-line field) and rebases
+     * the beam without walking it, so CPU and APU time leave the beam behind. */
+    .owns_master_clock = true,
     .draw_ppu_frame = fzero_host_raster,
     .save_name_prefix = "fzero",
     .state_save_extra = fzero_state_save_extra,
