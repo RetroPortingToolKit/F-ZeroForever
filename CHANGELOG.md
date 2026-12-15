@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.0-alpha.9
+
+- Keep online races connected during course loading and temporary pauses.
+- Initialize the online race before the first rollback snapshot.
+
 ## 2.2.0-alpha.8
 
 - Select Community Grand Prix before the first race. The launcher prepares the courses from the selected F-Zero (USA) image and shows progress.

@@ -112,6 +112,13 @@ int FzeroNetplayReady(char *reason,size_t cap) {
   }
   if(configuration.slot_count>2)RtlSetMultitap(1,1);
   FzeroOnlineBeginPlayers(aspect,(unsigned)configuration.local_slot,(unsigned)configuration.slot_count);
+  /* Rollback takes a full state digest before the title screen. Initialize
+   * the same versus state used by the course loader before that first save. */
+  if(!FzeroLocalConfigure(FzeroOnlineCompleted()->config)) {
+    FzeroOnlineEnd();
+    snprintf(reason,cap,"Could not prepare the online race.");
+    return 0;
+  }
   uint8_t content[32]={0};if(FzeroTracksStateActive())memcpy(content,FzeroTracksActiveHash(),32);
   char hex[65];for(unsigned i=0;i<32;++i)snprintf(hex+i*2,3,"%02x",content[i]);
   snprintf(base_identity,sizeof(base_identity),"fzero-vs12;build=%s;catalog=%s;portable-scalar-v1;aspect=%u;players=%u;native=%s",

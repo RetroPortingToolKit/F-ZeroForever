@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 project(FZeroSNESRecomp LANGUAGES C CXX)
 set(SNESRECOMP_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/snesrecomp" CACHE PATH "Shared engine checkout")
+# Alpha 9 tests the shared rollback changes independently of the engine pin.
+set(SNESRECOMP_RECOMP_NET_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/recomp-net" CACHE PATH "Shared netplay checkout")
 if(ANDROID)
     include(android/dependencies.cmake)
     set(SNESRECOMP_SDL_BACKEND SDL2 CACHE STRING "" FORCE)
