@@ -42,6 +42,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #ifdef __ANDROID__
 extern void FzeroAndroidPrepare(void);
 extern uint32_t FzeroAndroidInput(void);
@@ -157,7 +158,43 @@ static void configure(void) {
   load_preparation_notice();
 #endif
 }
+#ifndef __ANDROID__
+/* Mods-page builds of the included packs (CGP preset, Track Pack Loader).
+ * The receipt is written by tools/bundled_runtime.py after a complete,
+ * warning-free preparation; the catalog loaded at startup already has it. */
+static bool included_built(void) {
+  FILE *receipt=fopen("mods/.bundled-runtime.json","rb");
+  if(receipt)fclose(receipt);
+  return receipt!=NULL;
+}
+static bool included_build(const char *image,char *error,size_t error_size) {
+  char reason[2048]={0};
+  if(!image || !*image) {snprintf(error,error_size,"Choose your original F-Zero (USA) game image first.");return false;}
+  struct timespec start={0},end={0};
+  (void)timespec_get(&start,TIME_UTC);
+  if(!FzeroPrepareBundledCourses(image,"mods",helpers_dir,reason,sizeof(reason),NULL)) {
+    fprintf(stderr,"[courses] %s\n",reason);
+    store_preparation_failure("Included courses could not be prepared; stock courses remain available.");
+    snprintf(error,error_size,"%s",*reason?reason:"Unable to prepare the included courses from the selected game image.");
+    return false;
+  }
+  FzeroModsNotePreparation(reason);
+  FzeroModsNoteBundledMusic(FzeroMsuHasInstalledMusic());
+  if(!FzeroTracksReload()) {
+    store_preparation_failure("Included courses could not be loaded; stock courses remain available.");
+    snprintf(error,error_size,"%s",FzeroTracksError());
+    return false;
+  }
+  (void)timespec_get(&end,TIME_UTC);
+  fprintf(stderr,"[courses] built from the selected image for Mods in %.1f s\n",
+          (double)(end.tv_sec-start.tv_sec)+(end.tv_nsec-start.tv_nsec)/1e9);
+  return true;
+}
+#endif
 static const RecompLauncherCModProvider *mods(void) {
+#ifndef __ANDROID__
+  FzeroModsSetIncludedBuild(included_build,included_built);
+#endif
   return FzeroModsProvider(&g_video,kVideoConfig,FzeroMsuHasInstalledMusic());
 }
 static void launcher(RecompLauncherCGameInfo *info,RecompLauncherCSettings *settings) {

@@ -80,6 +80,20 @@ static bool vehicle_enabled(unsigned i) {
   return i==0 ? video->gameplay.vehicle_packs!=0 : video->gameplay.stock_rebalance!=0;
 }
 static char preparation_notice[2048];
+/* Mods choices that need the included packs build them on demand. The choice
+ * is held until the build succeeds, so a failure leaves the previous one. */
+enum { BUILD_NONE, BUILD_CGP_PRESET, BUILD_LOADER };
+static struct {
+  bool (*build)(const char *image, char *error, size_t error_size);
+  bool (*built)(void);
+  char image[2048];             /* the selected game image, from the launcher */
+  int pending;
+  RecompLauncherCSettings *settings;
+  unsigned long long revision;
+} included;
+static bool included_needed(void) {
+  return included.build && included.built && !included.built();
+}
 void FzeroModsNotePreparation(const char *notice) {snprintf(preparation_notice,sizeof(preparation_notice),"%s",notice?notice:"");}
 static int preparation_count(void) {
   int count=0;for(const char *p=preparation_notice;*p;++p)if(p==preparation_notice || p[-1]=='\n')++count;
@@ -384,6 +398,11 @@ static int enable(void *ctx, const char *package, const char *feature, int enabl
     video->crash_replay=enabled!=0; return 1;
   }
   if (!identity(package, feature)) {
+    const bool loader=package && !strcmp(package,"track-pack-loader") && feature && !strcmp(feature,"tracks");
+    if (enabled && loader && included_needed() && included.image[0]) {
+      included.pending=BUILD_LOADER;++included.revision;error_text[0]=0;return 1;
+    }
+    if (loader) included.pending=BUILD_NONE;
     int ok=FzeroTrackModsProvider()->feature_enable(ctx,package,feature,enabled);
     if (ok && enabled && !strcmp(package,"track-pack-loader")) video->bs_tracks=false;
     return ok;
@@ -523,16 +542,39 @@ static const char *preset_current(void *ctx, const RecompLauncherCSettings *s) {
   }
   return "";
 }
+static bool cgp_ready(void) {
+  const CpPack *cgp = cp_catalog_find(FzeroTracksCatalog(), "cgp");
+  return cgp && !FzeroTracksHidden(cgp) && FzeroTitleFind("cgp");
+}
+static void apply_preset(unsigned index, RecompLauncherCSettings *s);
 static int preset_apply(void *ctx, const char *id, RecompLauncherCSettings *s) {
   (void)ctx;
   if (!s || !id) return 0;
   unsigned index;
   for (index=0; index<3; ++index) if (!strcmp(id,presets[index].id)) break;
   if (index == 3) return 0;
-  const CpPack *cgp = cp_catalog_find(FzeroTracksCatalog(), "cgp");
-  if (index == 2 && (!cgp || FzeroTracksHidden(cgp) || !FzeroTitleFind("cgp"))) {
-    COPY(error_text,"Community Grand Prix track pack is unavailable"); return 0;
+  if (index == 2 && !cgp_ready()) {
+    if (!FzeroTracksIncludedSource("cgp")) {
+      COPY(error_text,"This download does not include the Community Grand Prix courses."); return 0;
+    }
+    if (!included.build) {
+      COPY(error_text,"Community Grand Prix track pack is unavailable"); return 0;
+    }
+    if (!included.image[0]) {
+      COPY(error_text,"Choose your original F-Zero (USA) game image first. The Community Grand Prix courses are built from it.");
+      return 0;
+    }
+    /* Build now from the selected image (recomp-ui runs prepare_with_progress
+     * for the new revision), then apply. The current choice stays meanwhile. */
+    included.pending=BUILD_CGP_PRESET;included.settings=s;++included.revision;
+    error_text[0]=0;return 1;
   }
+  included.pending=BUILD_NONE;
+  apply_preset(index,s);
+  error_text[0] = 0;
+  return 1;
+}
+static void apply_preset(unsigned index, RecompLauncherCSettings *s) {
   FzeroTrackLoaderEnable(index == 2);
   FzeroTracksSetTitleStyle(index == 2 ? "cgp" : "original");
   FzeroTracksEnableTitle(index == 2);
@@ -542,7 +584,33 @@ static int preset_apply(void *ctx, const char *id, RecompLauncherCSettings *s) {
   video->gameplay.enabled = index == 2 ? FZERO_RULE_SELECTABLE_MASK : 0;
   s->msu1_enabled = index == 2;
   if (!s->msu1_enabled) video->gameplay.enabled &= ~(1u << FZERO_RULE_MSU);
-  error_text[0] = 0;
+}
+/* recomp-ui preboot preparation: try_commit learns the selected image and
+ * says whether a requested build is outstanding; the worker builds it. */
+static int included_try_commit(void *ctx, const char *image) {
+  (void)ctx;
+  snprintf(included.image,sizeof(included.image),"%s",image?image:"");
+  return included.pending && included.image[0] ? 0 : 1;
+}
+static unsigned long long included_revision(void *ctx) { (void)ctx; return included.revision; }
+static int included_prepare(void *ctx, const char *image,
+    int (*report)(void *report_ctx, float fraction, const char *text), void *report_ctx) {
+  (void)ctx;
+  const int action=included.pending;
+  if (!action) return 1;
+  if (report && !report(report_ctx,-1.f,"Building the included courses from your game (about a minute)"))
+    return 0;
+  char error[512]={0};
+  bool ok=included.build(image,error,sizeof(error));
+  included.pending=BUILD_NONE;
+  if (ok && action==BUILD_CGP_PRESET && !cgp_ready()) {
+    ok=false;COPY(error,"The Community Grand Prix courses could not be built from the selected game image. See Included courses.");
+  }
+  if (!ok) { COPY(error_text,*error?error:"The included courses could not be built."); return 0; }
+  if (report && !report(report_ctx,1.f,"Included courses ready")) return 0;
+  if (action==BUILD_CGP_PRESET) apply_preset(2,included.settings);
+  else if (action==BUILD_LOADER) { FzeroTrackLoaderEnable(true); video->bs_tracks=false; }
+  error_text[0]=0;
   return 1;
 }
 
@@ -570,5 +638,16 @@ const RecompLauncherCModProvider *FzeroModsProvider(FzeroVideoSettings *settings
   provider.feature_resource_set_path = resource_set;
   provider.catalog_diagnostic_count = content_diagnostics;
   provider.catalog_diagnostic_get = content_diagnostic;
+  included.pending = BUILD_NONE;
+  if (included.build) {
+    provider.try_commit = included_try_commit;
+    provider.prepare_with_progress = included_prepare;
+    provider.preparation_revision = included_revision;
+  }
   return &provider;
 }
+void FzeroModsSetIncludedBuild(bool (*build)(const char *image, char *error, size_t error_size),
+                               bool (*built)(void)) {
+  included.build = build; included.built = built;
+}
+void FzeroModsNoteBundledMusic(bool available) { has_bundled_music = available; }

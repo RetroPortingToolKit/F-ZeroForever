@@ -7,6 +7,12 @@
 /* The catalog is independent of the running cartridge. Registering a pack
  * never patches another pack or replaces a built-in identity. */
 bool FzeroTracksInit(const char *root, bool deluxe_available);
+/* Rediscover installed packs (after included content was prepared) while
+ * keeping every loader, title and music choice of this session, saved or not. */
+bool FzeroTracksReload(void);
+/* True when this package ships the preparation source of included pack `id`;
+ * the pack itself is derived from the player's image (never on Android). */
+bool FzeroTracksIncludedSource(const char *id);
 bool FzeroTrackLoaderEnabled(void);
 void FzeroTrackLoaderEnable(bool enabled);
 const CpCatalog *FzeroTracksCatalog(void);
