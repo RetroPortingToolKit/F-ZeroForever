@@ -10,3 +10,12 @@ const RecompLauncherCModProvider *FzeroModsProvider(FzeroVideoSettings *settings
 
 /* Plain per-pack preparation notices shown by the existing Mods catalog. */
 void FzeroModsNotePreparation(const char *notice);
+/* Recordings installed with the packs changed (after a build). */
+void FzeroModsNoteBundledMusic(bool available);
+/* Desktop: build the included packs derived from the player's image when a
+ * Mods choice needs them (CGP preset, Track Pack Loader), on recomp-ui's
+ * preparation worker with its progress view. `build` returns false with the
+ * real error; `built` is cheap. Set before FzeroModsProvider. Play still
+ * prepares anything not yet built. */
+void FzeroModsSetIncludedBuild(bool (*build)(const char *image, char *error, size_t error_size),
+                               bool (*built)(void));

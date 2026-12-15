@@ -66,6 +66,11 @@ including Legend, Community Grand Prix title and bundled music. Individual
 options remain editable. The console ending-credits patch is retired. F-Zero 55
 title artwork is retained but hidden for a future course pack. No preset is applied automatically on startup.
 
+Use **Save current mods** to name your current choices and add them to the
+preset list. Selecting your preset reapplies those choices, including
+Practice ghosts. **Manage presets** lets you rename, update or delete your
+saved presets. [Practice ghosts](../MODS.md#practice-ghosts)
+
 Windows previews come in **with-msu** and **without-msu** ZIPs. Both support
 MSU playback; only with-msu includes the replacement **Community Grand Prix PC-port**
 soundtrack (29 attribution-cleared recordings). In **Settings > Audio**, **MSU-1 music** defaults on for fresh settings. Leave its source
@@ -97,9 +102,8 @@ online play; everyone does not need the same recordings. Current-build saves
 and rewind restore the song's playback position.
 
 For command-line use, `SNESRECOMP_MSU1` can select a `.msu` file, folder or
-filename prefix; `off` overrides a saved enabled setting. `FZERO_MSU1_PATCH`
-can point to the v11 IPS in another folder. Headless CGP music also requires
-`FZERO_RULES=cgp-msu` (or adding `cgp-msu` to other chosen rules).
+filename prefix. Use `off` to override a saved enabled setting. An existing
+`f-zero_msu1.ips` beside the music selects the legacy PCM numbering.
 
 See [preset behavior and validation](CGP_MUSIC_AND_PRESETS.md) and
 [soundtrack provenance / source-build import](../assets/music/README.md).

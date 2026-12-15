@@ -46,6 +46,10 @@ snesrecomp_add_game(FZeroSNESRecomp TIER2
         src/fzero_machine.c
         src/fzero_menu_music.c
         src/fzero_mode7.c
+        src/fzero_mod_presets.c
+        src/fzero_practice_ghosts.cpp
+        src/fzero_practice_legacy.c
+        src/fzero_practice_runtime.c
         src/fzero_mods.c
         src/fzero_msu.c
         src/fzero_music_sources.c

@@ -136,6 +136,24 @@ along with Hybrid and ReFractured. They use the same course review form.
 For a download supplied as RAR, extract it first and pick
 the IPS/BPS file; the importer accepts ZIP archives directly.
 
+## Practice ghosts
+
+**Mods > Practice ghosts** is on by default. The built-in presets retain
+your choice. Named presets saved from Mods include the choice you saved.
+
+In **Vanilla**, start **Practice**, choose **No Rival** or **Ghost**, and finish
+the race. Confirm the highlighted **YES** or **NO** choice with **B** at
+**Save Ghost?**. **YES** adds the run to that course's library; either choice
+continues through the native results flow without another acknowledgment.
+To race a recording, choose **Ghost**. The fastest timed run is selected first.
+Use **L/R** on the original course preview to choose among available runs and
+**Select** to change courses. The native course outline and **PUSH SELECT**
+prompt remain visible; no extra information panel covers them.
+
+The library lives in the `practice-ghosts` folder inside your save folder.
+Practice times and unlocks use the regular game save. Turning Practice ghosts
+off keeps your recordings available for the next time you enable it.
+
 ## Opening Records for testing
 
 **Mods > Always show Records** is on by default. It keeps **RECORDS** on the
