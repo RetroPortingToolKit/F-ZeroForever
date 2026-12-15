@@ -190,6 +190,29 @@ static bool host_voices(uint8_t voices) {
   bool ok=dsp_set_output_voices(g_snes->apu->dsp,voices);
   RtlApuUnlock();return ok;
 }
+/* Host music replaces the SPC's music voices only. F-Zero's sound driver keeps
+ * the voices its sound effects own in SPC RAM $1C (`or $1C,#$E0` at $18B2,
+ * `and $1C,#$E0` at $1356): collision, wall, engine, drift and explosion
+ * effects take voices 5-7 and some race sounds also borrow lower ones, while
+ * the title music plays on 6-7. The engine reads that byte per sample, so an
+ * effect is audible from its first sample and its voice returns to muted
+ * music when it ends. An unrecognised driver keeps the former fixed split. */
+static bool replace_spc_music(void) {
+  static const uint8_t own[]={0x18,0xe0,0x1c},release[]={0x38,0xe0,0x1c};
+  static bool reported;
+  if(!g_snes || !g_snes->apu)return false;
+  RtlApuLock();
+  const uint8_t *spc=g_snes->apu->ram;
+  bool driver=!memcmp(spc+0x18b2,own,sizeof own) && !memcmp(spc+0x1356,release,sizeof release);
+  bool ok=driver?dsp_set_output_voices_owned(g_snes->apu->dsp,0x00,0x1c):
+                 dsp_set_output_voices(g_snes->apu->dsp,0xc0);
+  RtlApuUnlock();
+  if(!driver && !reported) {
+    reported=true;
+    fprintf(stderr,"[msu] SPC sound driver not recognised; host music replaces voices 0-5\n");
+  }
+  return ok;
+}
 static unsigned music_command(void) {
   const FzeroOnlineState *online = FzeroOnlineCompleted();
   if (FzeroOnlineEnabled() && online->phase >= FZERO_ONLINE_MACHINES &&
@@ -223,7 +246,7 @@ void FzeroMsuUpdate(void) {
     if(song && msu1_enabled()) {
       unsigned track=FzeroGameplayMusicTrack(song);
       msu1_write(0x2004,(uint8_t)track);msu1_write(0x2005,(uint8_t)(track>>8));
-      if(!(msu1_read(0x2000)&8) && host_voices(0xc0)) {
+      if(!(msu1_read(0x2000)&8) && replace_spc_music()) {
         host_pcm=true;host_loop=song>3;
         msu1_write(0x2006,255);msu1_write(0x2007,host_loop?3:1);
       }
@@ -320,7 +343,7 @@ void FzeroMsuRestoreAudio(const uint8_t state[FZERO_MSU_AUDIO_STATE_SIZE]) {
       host_seek=frames>=(double)UINT64_MAX?UINT64_MAX:(uint64_t)frames;
       host_command=~0u;host_seek_pending=true;
     }
-    (void)host_voices(host_pcm?0xc0:0xff);
+    (void)(host_pcm?replace_spc_music():host_voices(0xff));
   } else {
     (void)host_voices(0xff);
   }
