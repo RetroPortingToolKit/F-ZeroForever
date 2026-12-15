@@ -24,19 +24,19 @@ typedef struct CourseSaveState {
 } CourseSaveState;
 static CourseSaveState state;
 _Static_assert(sizeof(FzeroRecordsView) <= 32, "Records view must fit the snapshot key");
-static char base_root[96];
+static char base_root[RTL_SAVE_ROOT_MAX];
 const char *FzeroTracksSaveBaseRoot(void) { return base_root; }
 static bool set_root(const uint8_t *key) {
   if (!key) {
     RtlSetSaveRoot(base_root);
     return true;
   }
-  char hex[65], root[96];
+  char hex[65], root[RTL_SAVE_ROOT_MAX];
   cp_hash_format(key, hex);
   /* 128-bit path component; the full digest is checked in records.bin. */
   if (snprintf(root, sizeof(root), "%s/courses/%.32s", base_root, hex) >= (int)sizeof(root))
     return false;
-  char parent[96];
+  char parent[RTL_SAVE_ROOT_MAX];
   snprintf(parent, sizeof(parent), "%s/courses", base_root);
   /* A first run with only a track pack has no Deluxe/rules directory setup. */
   RtlSetSaveRoot(base_root);
@@ -57,7 +57,7 @@ void FzeroTracksSavesInit(void) {
 void FzeroTracksFlush(void) {
   if (!state.external || state.read_only)
     return;
-  char path[160], temp[164];
+  char path[RTL_SAVE_PATH_MAX], temp[RTL_SAVE_PATH_MAX + 4];
   snprintf(path, sizeof(path), "%s/records.bin", RtlSaveRoot());
   snprintf(temp, sizeof(temp), "%s.tmp", path);
   FILE *f = fopen(temp, "wb");
@@ -137,7 +137,7 @@ bool FzeroTracksRecordsSelect(const uint8_t *key) {
   memcpy(state.key, key, 32);
   state.external = 1;
   fresh_records();
-  char path[160];
+  char path[RTL_SAVE_PATH_MAX];
   snprintf(path, sizeof(path), "%s/records.bin", RtlSaveRoot());
   FILE *f = fopen(path, "rb");
   if (f) {
@@ -187,7 +187,7 @@ bool FzeroRecordsRead(const uint8_t *key, uint8_t records[0x400]) {
     memcpy(records, (state.view || state.external) ? state.base_sram : g_sram, 0x400);
     return true;
   }
-  char hex[65], path[160];
+  char hex[65], path[RTL_SAVE_PATH_MAX];
   cp_hash_format(key, hex);
   snprintf(path, sizeof(path), "%s/courses/%.32s/records.bin", base_root, hex);
   FILE *f = fopen(path, "rb");
@@ -206,7 +206,7 @@ uint8_t *FzeroRecordsRowVehicles(unsigned slot) {
 }
 bool FzeroRecordsImportGhost(const uint8_t key[32], unsigned course) {
   if (!key || !state.external || g_sram_size < 0x400 || g_sram_size > 0x8000 || course > 255) return false;
-  char hex[65], path[160];
+  char hex[65], path[RTL_SAVE_PATH_MAX];
   cp_hash_format(key, hex);
   snprintf(path, sizeof(path), "%s/courses/%.32s/records.bin", base_root, hex);
   FILE *f = fopen(path, "rb");
@@ -280,7 +280,7 @@ void FzeroRecordsMergeCup(uint8_t records[0x400], const uint8_t previous[0x400],
  * and folds those times into what it shows and saves, so changing the ghost
  * setting never hides a record. A twin file is never created or modified. */
 static struct RecordTwin {
-  char root[96];
+  char root[RTL_SAVE_ROOT_MAX];
   unsigned size;
 } twins[3];
 static unsigned twin_count;
@@ -304,7 +304,7 @@ static bool league_valid(const uint8_t *records, unsigned cup) {
   return records[start + 165] == (uint8_t)sum && records[start + 166] == (uint8_t)(sum >> 8);
 }
 static bool twin_read(const struct RecordTwin *twin, const uint8_t *key, uint8_t block[0x400]) {
-  char hex[65], path[160];
+  char hex[65], path[RTL_SAVE_PATH_MAX];
   long expected = (long)twin->size;
   if (key) {
     cp_hash_format(key, hex);

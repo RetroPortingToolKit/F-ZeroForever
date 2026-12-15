@@ -18,7 +18,7 @@ bool FzeroDeluxeSelectSaveRoot(void) {
   if (!active) return true;
   /* Shared SRAM filenames are generic save.srm; a different title/prefix
    * isolates snapshots only. Give the content module its own directory too. */
-  char root[96];
+  char root[RTL_SAVE_ROOT_MAX];
   if (snprintf(root, sizeof(root), "%s/bs-deluxe", RtlSaveRoot()) >= (int)sizeof(root)) {
     snprintf(error, sizeof(error), "BS Deluxe save directory is too long; choose a shorter save root.");
     return false;

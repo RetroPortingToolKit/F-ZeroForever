@@ -277,7 +277,7 @@ void FzeroMsuUpdate(void) {
 }
 bool FzeroMsuSelectSaveRoot(void) {
   if (!legacy_save_root) return true;
-  char root[96];
+  char root[RTL_SAVE_ROOT_MAX];
   if (snprintf(root, sizeof(root), "%s/msu1", RtlSaveRoot()) >= (int)sizeof(root)) {
     snprintf(error, sizeof(error), "MSU-1 save directory is too long; choose a shorter save root.");
     return false;

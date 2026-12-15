@@ -379,11 +379,11 @@ bool FzeroTracksSelectSaveRoot(void) {
   if (!FzeroDeluxeSelectSaveRoot())
     return false;
   if ((FzeroGameplaySettingsCurrent()->enabled & ~FZERO_RULE_PRESENTATION_MASK) || FzeroVehiclesActive()) {
-    char hex[65],root[96]; cp_hash_format(FzeroGameplaySignature(),hex);
+    char hex[65],root[RTL_SAVE_ROOT_MAX]; cp_hash_format(FzeroGameplaySignature(),hex);
     if(snprintf(root,sizeof(root),"%s/rules-%.16s",RtlSaveRoot(),hex)>=(int)sizeof(root))return false;
     RtlEnsureSaveDir();RtlSetSaveRoot(root);RtlEnsureSaveDir();
   }
-  char twin[96];
+  char twin[RTL_SAVE_ROOT_MAX];
   if (!FzeroDeluxeActive() && snprintf(twin,sizeof(twin),"%s/ghosts",RtlSaveRoot())<(int)sizeof(twin))
     FzeroRecordsSetTwin(twin,0x8000);
   else FzeroRecordsSetTwin(NULL,0);
@@ -393,7 +393,7 @@ bool FzeroTracksSelectSaveRoot(void) {
     length = snprintf(twin, sizeof(twin), "%s/" FZERO_LEGACY_MSU_RECORDS "/ghosts", RtlSaveRoot());
     if (length >= 0 && (size_t)length < sizeof(twin)) FzeroRecordsAddTwin(twin, 0x8000);
   }
-  if (FzeroTracksActive() && strlen(RtlSaveRoot()) + 41 >= 96) {
+  if (FzeroTracksActive() && strlen(RtlSaveRoot()) + 41 >= RTL_SAVE_ROOT_MAX) {
     FzeroTracksReport(
         "Save root is too long for course records; use a shorter SNESRECOMP_SAVE_ROOT");
     return false;
