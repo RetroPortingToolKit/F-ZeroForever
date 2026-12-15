@@ -1,4 +1,5 @@
 #include "fzero_mods.h"
+#include "fzero_mod_presets.h"
 #include "fzero_tracks_mods.h"
 #include "fzero_tracks.h"
 #include "fzero_title.h"
@@ -39,7 +40,7 @@ static const FzeroRule menu_rules[] = {
 };
 enum { VEHICLE_COUNT=2, VEHICLE_START=6+sizeof(menu_rules)/sizeof(*menu_rules), TITLE_INDEX=VEHICLE_START+VEHICLE_COUNT,
        RECORDS_INDEX=TITLE_INDEX+1, CRASH_INDEX=RECORDS_INDEX+1, LOCAL_INDEX=CRASH_INDEX+1, CALLOUT_INDEX=LOCAL_INDEX+1,
-       FPS_INDEX=CALLOUT_INDEX+1, TRACK_START=FPS_INDEX+1, TITLE_KIND=200, RECORDS_KIND=201, CRASH_KIND=202, LOCAL_KIND=203, CALLOUT_KIND=204, FPS_KIND=205 };
+       FPS_INDEX=CALLOUT_INDEX+1, GHOSTS_INDEX=FPS_INDEX+1, TRACK_START=GHOSTS_INDEX+1, TITLE_KIND=200, RECORDS_KIND=201, CRASH_KIND=202, LOCAL_KIND=203, CALLOUT_KIND=204, FPS_KIND=205, GHOSTS_KIND=206 };
 static const char callout_description[]=
   "Play your boost-power WAV on new laps, or choose to announce it only once when lap 2 begins. "
   "The final-lap WAV plays when the last lap begins. Add an optional finish WAV for the final finish-line crossing. "
@@ -50,8 +51,8 @@ static bool callouts_ready(void) {
 }
 static const char local_description[]="Enabled by default. Add VS MODE to the main menu. Two to four humans race on one shared course. Two players use top/bottom views; three or four use a four-view grid. Choose the player count below, or press Y on P1's machine-selection page. Online uses the lobby player count. Choose from all twelve machines and the installed single-player course catalog. All twelve ships use their authored CGP artwork, handling, energy boosts and exhaust. Your single-player content settings are retained.";
 static const char fps_description[] =
-  "Show the game's simulation FPS using the shared on-screen readout. "
-  "Normal game speed is about 60 FPS even when Presentation FPS draws more images. "
+  "Show measured simulation and interpolated presentation rates: 60 FPS (144 interp). "
+  "Normal simulation speed is about 60 FPS; the rate in parentheses counts presented images. "
   "Toggle here or use the FPS readout shortcut in Controls (F by default). "
   "Independent of presentation settings and local recording.";
 static const char crash_description[] =
@@ -60,6 +61,12 @@ static const char crash_description[] =
   "After reproducing a problem, quit and use Collect diagnostics beside the game to make a report ZIP. "
   "Stays local; includes game memory and save data, never a ROM file. "
   "Restart after changing this setting.";
+static const char ghosts_description[] =
+  "Enabled by default. Finish a Practice race with No Rival or Ghost selected, then choose Save Ghost. "
+  "Confirm the highlighted Yes/No choice with B. "
+  "In Vanilla, Ghost races the fastest saved run for the selected course. Use L/R on the course preview to pick another run. "
+  "Built-in presets keep your ghost setting. Saved mod presets include it. "
+  "Turning ghosts off keeps your saved runs.";
 static const char records_description[] =
   "Keep RECORDS available on the title menu, even before setting a record. "
   "Enabled by default for testing. Does not create records or change race results. "
@@ -80,6 +87,21 @@ static bool vehicle_enabled(unsigned i) {
   return i==0 ? video->gameplay.vehicle_packs!=0 : video->gameplay.stock_rebalance!=0;
 }
 static char preparation_notice[2048];
+/* Mods choices that need the included packs build them on demand. The choice
+ * is held until the build succeeds, so a failure leaves the previous one. */
+enum { BUILD_NONE, BUILD_CGP_PRESET, BUILD_SAVED, BUILD_LOADER };
+static struct {
+  bool (*build)(const char *image, char *error, size_t error_size);
+  bool (*built)(void);
+  char image[2048];             /* the selected game image, from the launcher */
+  int pending;
+  char saved_id[64];
+  RecompLauncherCSettings *settings;
+  unsigned long long revision;
+} included;
+static bool included_needed(void) {
+  return included.build && included.built && !included.built();
+}
 void FzeroModsNotePreparation(const char *notice) {snprintf(preparation_notice,sizeof(preparation_notice),"%s",notice?notice:"");}
 static int preparation_count(void) {
   int count=0;for(const char *p=preparation_notice;*p;++p)if(p==preparation_notice || p[-1]=='\n')++count;
@@ -116,6 +138,7 @@ static int identity(const char *package, const char *feature) {
   if(package && feature && !strcmp(package,"fzero-local-2p") && !strcmp(feature,"local-2p"))return LOCAL_KIND;
   if (package && feature && !strcmp(package,"fzero-crash-replay") && !strcmp(feature,"crash-replay")) return CRASH_KIND;
   if (package && feature && !strcmp(package,"fzero-always-records") && !strcmp(feature,"always-records")) return RECORDS_KIND;
+  if (package && feature && !strcmp(package,"fzero-practice-ghosts") && !strcmp(feature,"practice-ghosts")) return GHOSTS_KIND;
   if (package && feature && !strcmp(package,"fzero-title") && !strcmp(feature,"title-screen")) return TITLE_KIND;
   if (package && feature) for (int i = 0; i < 6; ++i)
     if (!strcmp(package, packages[i]) && !strcmp(feature, features[i])) return i + 1;
@@ -127,6 +150,11 @@ static int identity(const char *package, const char *feature) {
   return 0;
 }
 static int package_get(void *ctx, int index, RecompLauncherCModPackage *out) {
+  if (index == GHOSTS_INDEX && out) {
+    memset(out,0,sizeof(*out)); COPY(out->id,"fzero-practice-ghosts"); COPY(out->name,"Practice ghosts");
+    COPY(out->version,"1"); COPY(out->author,"GuyPerfect, PowerPanda, Porthor, Catador");
+    COPY(out->description,ghosts_description); out->enabled=video->gameplay.practice_ghosts; return 1;
+  }
   if(index==FPS_INDEX && out) {
     memset(out,0,sizeof(*out));COPY(out->id,"fzero-fps-readout");COPY(out->name,"Game FPS readout");
     COPY(out->version,"1");COPY(out->author,"SNESRecomp contributors");
@@ -181,6 +209,13 @@ static int package_get(void *ctx, int index, RecompLauncherCModPackage *out) {
   return 1;
 }
 static int feature_get(void *ctx, int index, RecompLauncherCModFeature *out) {
+  if (index == GHOSTS_INDEX && out) {
+    memset(out,0,sizeof(*out)); COPY(out->id,"practice-ghosts"); COPY(out->package_id,"fzero-practice-ghosts");
+    COPY(out->name,"Practice ghosts"); COPY(out->package_name,out->name); COPY(out->package_version,"1");
+    COPY(out->group,"Game Modes"); COPY(out->author,"GuyPerfect, PowerPanda, Porthor, Catador");
+    COPY(out->description,ghosts_description); out->enabled=video->gameplay.practice_ghosts;
+    COPY(out->status,out->enabled ? "Save Ghost in Practice" : "No ghosts"); return 1;
+  }
   if(index==FPS_INDEX && out) {
     memset(out,0,sizeof(*out));COPY(out->id,"game-fps");COPY(out->package_id,"fzero-fps-readout");
     COPY(out->name,"Game FPS readout");COPY(out->package_name,out->name);COPY(out->package_version,"1");
@@ -384,13 +419,24 @@ static int enable(void *ctx, const char *package, const char *feature, int enabl
     video->crash_replay=enabled!=0; return 1;
   }
   if (!identity(package, feature)) {
+    const bool loader=package && !strcmp(package,"track-pack-loader") && feature && !strcmp(feature,"tracks");
+    if (enabled && loader && included_needed()) {
+      if (!included.image[0]) {
+        COPY(error_text,"Choose your original F-Zero (USA) game image first to prepare the included tracks.");
+        return 0;
+      }
+      included.pending=BUILD_LOADER;++included.revision;error_text[0]=0;return 1;
+    }
+    if (loader) included.pending=BUILD_NONE;
     int ok=FzeroTrackModsProvider()->feature_enable(ctx,package,feature,enabled);
     if (ok && enabled && !strcmp(package,"track-pack-loader")) video->bs_tracks=false;
     return ok;
   }
   (void)ctx;
   if (!identity(package, feature)) return 0;
-  if (identity(package,feature)==RECORDS_KIND) {
+  if (identity(package,feature)==GHOSTS_KIND) {
+    video->gameplay.practice_ghosts=enabled!=0;
+  } else if (identity(package,feature)==RECORDS_KIND) {
     video->gameplay.always_records=enabled!=0;
   } else if (identity(package,feature)==TITLE_KIND) {
     FzeroTracksEnableTitle(enabled!=0);
@@ -486,20 +532,20 @@ static int resource_set(void *ctx,const char *p,const char *f,const char *id,con
 }
 
 static const RecompLauncherCModPreset presets[] = {
-  {"vanilla", "Vanilla", "Original cars, rules, title and SNES music. Turns off Track Pack Loader and BS content. Personal settings stay as selected."},
-  {"satellaview", "Satellaview", "Original cars plus the four BS cars and ten BS courses, with their stock behavior and SNES music. Turns off Track Pack Loader and CGP vehicles/rules. Personal settings stay as selected."},
-  {"cgp", "Community Grand Prix", "All installed course packs, all twelve CGP cars and their authored rebalances, every CGP rule including Legend, Community Grand Prix title and MSU-1 music. Keeps your soundtrack choice and unrelated settings; disables conflicting BS content."}
+  {"vanilla", "Vanilla", "Original cars, rules, title and SNES music. Turns off Track Pack Loader and BS content. Personal settings stay as selected.", 0},
+  {"satellaview", "Satellaview", "Original cars plus the four BS cars and ten BS courses, with their stock behavior and SNES music. Turns off Track Pack Loader and CGP vehicles/rules. Personal settings stay as selected.", 0},
+  {"cgp", "Community Grand Prix", "All installed course packs, all twelve CGP cars and their authored rebalances, every CGP rule including Legend, Community Grand Prix title and MSU-1 music. Keeps your soundtrack choice and unrelated settings; disables conflicting BS content.", 0}
 };
-static int preset_count(void *ctx) { (void)ctx;
 #ifdef __ANDROID__
-  return 2; /* Vanilla and in-process Satellaview; no helper-dependent CGP. */
+enum { BUILTIN_PRESETS = 2 };
 #else
-  return 3;
+enum { BUILTIN_PRESETS = sizeof(presets) / sizeof(*presets) };
 #endif
-}
+static int preset_count(void *ctx) { (void)ctx; return BUILTIN_PRESETS + FzeroSavedPresetsCount(); }
 static int preset_get(void *ctx, int i, RecompLauncherCModPreset *out) {
   (void)ctx;
-  if (i < 0 || i >= preset_count(ctx) || !out) return 0;
+  if (i < 0 || !out) return 0;
+  if (i >= BUILTIN_PRESETS) return FzeroSavedPresetGet(i - BUILTIN_PRESETS, out);
   *out = presets[i];
   if (i == 2 && !has_bundled_music)
     COPY(out->description, "All installed course packs, all twelve CGP cars and their rebalances, every CGP rule including Legend, and Community Grand Prix title. Enables pack music; uses SNES audio until recordings are supplied. Disables conflicting BS content; keeps unrelated choices.");
@@ -508,6 +554,8 @@ static int preset_get(void *ctx, int i, RecompLauncherCModPreset *out) {
 static const char *preset_current(void *ctx, const RecompLauncherCSettings *s) {
   (void)ctx;
   if (!s) return "";
+  const char *saved = FzeroSavedPresetCurrent(video, s);
+  if (*saved) return saved;
   const CpPack *cgp = cp_catalog_find(FzeroTracksCatalog(), "cgp");
   unsigned rules = video->gameplay.enabled & ~(1u << FZERO_RULE_MSU);
   unsigned all = FZERO_RULE_SELECTABLE_MASK & ~(1u << FZERO_RULE_MSU);
@@ -523,16 +571,52 @@ static const char *preset_current(void *ctx, const RecompLauncherCSettings *s) {
   }
   return "";
 }
+static bool cgp_ready(void) {
+  const CpPack *cgp = cp_catalog_find(FzeroTracksCatalog(), "cgp");
+  return cgp && !FzeroTracksHidden(cgp) && FzeroTitleFind("cgp");
+}
+static void apply_preset(unsigned index, RecompLauncherCSettings *s);
 static int preset_apply(void *ctx, const char *id, RecompLauncherCSettings *s) {
   (void)ctx;
   if (!s || !id) return 0;
   unsigned index;
-  for (index=0; index<3; ++index) if (!strcmp(id,presets[index].id)) break;
-  if (index == 3) return 0;
-  const CpPack *cgp = cp_catalog_find(FzeroTracksCatalog(), "cgp");
-  if (index == 2 && (!cgp || FzeroTracksHidden(cgp) || !FzeroTitleFind("cgp"))) {
-    COPY(error_text,"Community Grand Prix track pack is unavailable"); return 0;
+  for (index=0; index<BUILTIN_PRESETS; ++index) if (!strcmp(id,presets[index].id)) break;
+  if (index == BUILTIN_PRESETS) {
+    if (included_needed() && FzeroSavedPresetNeedsCourses(id)) {
+      if (!included.image[0]) {
+        COPY(error_text,"Choose your original F-Zero (USA) game image first to prepare the saved preset's courses.");
+        return 0;
+      }
+      COPY(included.saved_id,id);
+      included.pending=BUILD_SAVED;included.settings=s;++included.revision;
+      error_text[0]=0;return 1;
+    }
+    if (FzeroSavedPresetApply(id, video, s)) { error_text[0] = 0; return 1; }
+    COPY(error_text, FzeroSavedPresetError());
+    return 0;
   }
+  if (index == 2 && !cgp_ready()) {
+    if (!FzeroTracksIncludedSource("cgp")) {
+      COPY(error_text,"This download does not include the Community Grand Prix courses."); return 0;
+    }
+    if (!included.build) {
+      COPY(error_text,"Community Grand Prix track pack is unavailable"); return 0;
+    }
+    if (!included.image[0]) {
+      COPY(error_text,"Choose your original F-Zero (USA) game image first. The Community Grand Prix courses are built from it.");
+      return 0;
+    }
+    /* Build now from the selected image (recomp-ui runs prepare_with_progress
+     * for the new revision), then apply. The current choice stays meanwhile. */
+    included.pending=BUILD_CGP_PRESET;included.settings=s;++included.revision;
+    error_text[0]=0;return 1;
+  }
+  included.pending=BUILD_NONE;
+  apply_preset(index,s);
+  error_text[0] = 0;
+  return 1;
+}
+static void apply_preset(unsigned index, RecompLauncherCSettings *s) {
   FzeroTrackLoaderEnable(index == 2);
   FzeroTracksSetTitleStyle(index == 2 ? "cgp" : "original");
   FzeroTracksEnableTitle(index == 2);
@@ -542,13 +626,60 @@ static int preset_apply(void *ctx, const char *id, RecompLauncherCSettings *s) {
   video->gameplay.enabled = index == 2 ? FZERO_RULE_SELECTABLE_MASK : 0;
   s->msu1_enabled = index == 2;
   if (!s->msu1_enabled) video->gameplay.enabled &= ~(1u << FZERO_RULE_MSU);
-  error_text[0] = 0;
+}
+/* recomp-ui preboot preparation: try_commit learns the selected image and
+ * says whether a requested build is outstanding; the worker builds it. */
+static int included_try_commit(void *ctx, const char *image) {
+  (void)ctx;
+  snprintf(included.image,sizeof(included.image),"%s",image?image:"");
+  return included.pending && included.image[0] ? 0 : 1;
+}
+static unsigned long long included_revision(void *ctx) { (void)ctx; return included.revision; }
+static int included_prepare(void *ctx, const char *image,
+    int (*report)(void *report_ctx, float fraction, const char *text), void *report_ctx) {
+  (void)ctx;
+  const int action=included.pending;
+  if (!action) return 1;
+  if (report && !report(report_ctx,-1.f,"Building the included courses from your game (about a minute)"))
+    return 0;
+  char error[512]={0};
+  bool ok=included.build(image,error,sizeof(error));
+  included.pending=BUILD_NONE;
+  if (ok && action==BUILD_CGP_PRESET && !cgp_ready()) {
+    ok=false;COPY(error,"The Community Grand Prix courses could not be built from the selected game image. See Included courses.");
+  }
+  if (!ok) { COPY(error_text,*error?error:"The included courses could not be built."); return 0; }
+  if (report && !report(report_ctx,1.f,"Included courses ready")) return 0;
+  if (action==BUILD_CGP_PRESET) apply_preset(2,included.settings);
+  else if (action==BUILD_SAVED) {
+    if (!FzeroSavedPresetApply(included.saved_id,video,included.settings)) {
+      COPY(error_text,FzeroSavedPresetError());return 0;
+    }
+  }
+  else if (action==BUILD_LOADER) { FzeroTrackLoaderEnable(true); video->bs_tracks=false; }
+  error_text[0]=0;
   return 1;
+}
+
+static int preset_store(void *ctx, const char *id, const char *name,
+                        const RecompLauncherCSettings *settings) {
+  (void)ctx;
+  bool ok = FzeroSavedPresetStore(id, name, video, settings);
+  COPY(error_text, FzeroSavedPresetError());
+  return ok;
+}
+
+static int preset_delete(void *ctx, const char *id) {
+  (void)ctx;
+  bool ok = FzeroSavedPresetDelete(id);
+  COPY(error_text, FzeroSavedPresetError());
+  return ok;
 }
 
 const RecompLauncherCModProvider *FzeroModsProvider(FzeroVideoSettings *settings, const char *path, bool bundled_music) {
   static RecompLauncherCModProvider provider;
   video = settings; config_path = path; error_text[0] = 0;
+  FzeroSavedPresetsLoad(path);
   has_bundled_music = bundled_music;
   video->gameplay.enabled &= FZERO_RULE_SELECTABLE_MASK;
   if(video->bs_deluxe)video->gameplay.vehicle_packs=video->gameplay.stock_rebalance=0;
@@ -565,10 +696,22 @@ const RecompLauncherCModProvider *FzeroModsProvider(FzeroVideoSettings *settings
   provider.commit = commit; provider.last_error = last_error;
   provider.preset_count = preset_count; provider.preset_get = preset_get;
   provider.preset_current = preset_current; provider.preset_apply = preset_apply;
+  provider.preset_store = preset_store; provider.preset_delete = preset_delete;
   provider.feature_resource_count = resources;
   provider.feature_resource_get = resource_get;
   provider.feature_resource_set_path = resource_set;
   provider.catalog_diagnostic_count = content_diagnostics;
   provider.catalog_diagnostic_get = content_diagnostic;
+  included.pending = BUILD_NONE;
+  if (included.build) {
+    provider.try_commit = included_try_commit;
+    provider.prepare_with_progress = included_prepare;
+    provider.preparation_revision = included_revision;
+  }
   return &provider;
 }
+void FzeroModsSetIncludedBuild(bool (*build)(const char *image, char *error, size_t error_size),
+                               bool (*built)(void)) {
+  included.build = build; included.built = built;
+}
+void FzeroModsNoteBundledMusic(bool available) { has_bundled_music = available; }

@@ -42,6 +42,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #ifdef __ANDROID__
 extern void FzeroAndroidPrepare(void);
 extern uint32_t FzeroAndroidInput(void);
@@ -157,7 +158,41 @@ static void configure(void) {
   load_preparation_notice();
 #endif
 }
+#ifndef __ANDROID__
+/* Mods-page builds of the included packs (CGP preset, Track Pack Loader).
+ * The receipt is written by tools/bundled_runtime.py after a complete,
+ * warning-free preparation; the catalog loaded at startup already has it. */
+static bool included_built(void) {
+  FILE *receipt=fopen("mods/.bundled-runtime.json","rb");
+  if(receipt)fclose(receipt);
+  return receipt!=NULL;
+}
+static bool included_build(const char *image,char *error,size_t error_size) {
+  char reason[2048]={0};
+  if(!image || !*image) {snprintf(error,error_size,"Choose your original F-Zero (USA) game image first.");return false;}
+  const uint32_t start = SDL_GetTicks();
+  if(!FzeroPrepareBundledCourses(image,"mods",helpers_dir,reason,sizeof(reason),NULL)) {
+    fprintf(stderr,"[courses] %s\n",reason);
+    store_preparation_failure("Included courses could not be prepared; stock courses remain available.");
+    snprintf(error,error_size,"%s",*reason?reason:"Unable to prepare the included courses from the selected game image.");
+    return false;
+  }
+  FzeroModsNotePreparation(reason);
+  FzeroModsNoteBundledMusic(FzeroMsuHasInstalledMusic());
+  if(!FzeroTracksReload()) {
+    store_preparation_failure("Included courses could not be loaded; stock courses remain available.");
+    snprintf(error,error_size,"%s",FzeroTracksError());
+    return false;
+  }
+  fprintf(stderr,"[courses] built from the selected image for Mods in %.1f s\n",
+          (uint32_t)(SDL_GetTicks()-start)/1000.0);
+  return true;
+}
+#endif
 static const RecompLauncherCModProvider *mods(void) {
+#ifndef __ANDROID__
+  FzeroModsSetIncludedBuild(included_build,included_built);
+#endif
   return FzeroModsProvider(&g_video,kVideoConfig,FzeroMsuHasInstalledMusic());
 }
 static void launcher(RecompLauncherCGameInfo *info,RecompLauncherCSettings *settings) {
@@ -312,6 +347,7 @@ static int present(const uint8_t *field,int w,int h,int dw,int dh,SnesDesktopPre
   present_alpha=snesrecomp_host_present_alpha();
   if(controls && FzeroLocalControlsSetup(controls))FzeroSetGpuHd(false);
   FzeroPresent(present_alpha);
+  snes_osd_note_presentation();
   unsigned height=controls?448:(unsigned)FzeroFrameHeight();
   if(controls && FzeroLocalControlsSetup(controls)) {
     FzeroLocalControlsDraw(controls,pixels,viewport.width,448);
@@ -451,7 +487,7 @@ bool FzeroHostInputs(uint32_t *word) {
 void FzeroHostRasterDone(void) {
   if(!snesrecomp_host_frame_is_live())return;
   if(controls && FzeroLocalControlsSetup(controls))return;
-  FzeroMsuUpdateVersus();FzeroCalloutsUpdate();FzeroCaptureAfter();FzeroNetplayObserve();
+  FzeroMsuUpdate();FzeroCalloutsUpdate();FzeroCaptureAfter();FzeroNetplayObserve();
   if(FzeroCaptureReplayFailed()) {snesrecomp_request_exit();}
 }
 static void publish(uint8_t *field,unsigned frame) {(void)frame;FzeroHostPublishField(field);}

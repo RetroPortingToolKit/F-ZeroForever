@@ -85,6 +85,33 @@ bool FzeroTracksSetTitleStyle(const char *s) {
   strcpy(title_style, s);
   return true;
 }
+static bool regular_file(const char *path) {
+#ifdef _WIN32
+  DWORD attributes = GetFileAttributesA(path);
+  return attributes != INVALID_FILE_ATTRIBUTES &&
+         !(attributes & FILE_ATTRIBUTE_DIRECTORY);
+#else
+  struct stat info;
+  return !stat(path, &info) && S_ISREG(info.st_mode);
+#endif
+}
+bool FzeroTracksIncludedSource(const char *id) {
+#ifdef __ANDROID__
+  (void)id;
+  return false;
+#else
+  if (!id || !*id || strlen(id) >= CP_ID ||
+      strspn(id, "abcdefghijklmnopqrstuvwxyz0123456789-") != strlen(id))
+    return false;
+  /* The sources tools/bundled_runtime.py derives the pack from. */
+  char path[CP_PATH];
+  snprintf(path, sizeof(path), "assets/track-packs/%s.bps", id);
+  if (!regular_file(path))
+    return false;
+  snprintf(path, sizeof(path), "assets/track-packs/%s.ini", id);
+  return regular_file(path);
+#endif
+}
 static void add_builtin(const char *id, const char *name, const char *adapter,
                         const char *const *cups, unsigned count,
                         const char *const *tracks) {
@@ -159,7 +186,30 @@ static bool ensure_directory(const char *path) {
   return directory_exists(path);
 }
 
+static bool init_from(const char *root, bool deluxe_available, const char *settings);
+static bool ensure_directory(const char *path);
 bool FzeroTracksInit(const char *root, bool deluxe_available) {
+  return init_from(root, deluxe_available, NULL);
+}
+bool FzeroTracksReload(void) {
+  /* Snapshot the choices made in this session (they are only saved on
+   * commit), rediscover the installed packs, then apply the snapshot. */
+  char root[CP_PATH], snapshot[CP_PATH + 32];
+  snprintf(root, sizeof(root), "%s", root_path);
+  if (!*root || !ensure_directory(root))
+    return fail("Cannot create pack settings directory");
+  snprintf(snapshot, sizeof(snapshot), "%s/loader.reload.tmp", root);
+  FILE *f = fopen(snapshot, "wb");
+  if (!f)
+    return fail("Cannot write loader settings");
+  bool ok = FzeroTracksWriteSettings(f);
+  if (fclose(f))
+    ok = false;
+  ok = ok && init_from(root, has_deluxe, snapshot);
+  remove(snapshot);
+  return ok;
+}
+static bool init_from(const char *root, bool deluxe_available, const char *settings) {
   cp_catalog_free(&catalog);
   error_text[0] = 0;
   diagnostic_count = 0;
@@ -189,7 +239,10 @@ bool FzeroTracksInit(const char *root, bool deluxe_available) {
   FzeroPacksDiscover(&catalog,
                      directory && *directory ? directory : "mods/packs");
   char path[CP_PATH + 32], line[1200];
-  snprintf(path, sizeof(path), "%s/loader.cfg", root_path);
+  if (settings)
+    snprintf(path, sizeof(path), "%s", settings);
+  else
+    snprintf(path, sizeof(path), "%s/loader.cfg", root_path);
   FILE *f = fopen(path, "rb");
   if (f) {
     while (fgets(line, sizeof(line), f)) {

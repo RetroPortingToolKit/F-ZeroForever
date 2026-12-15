@@ -12,7 +12,9 @@
 #include "mod_hook.h"
 #include "mod_operand.h"
 #include "program_sources.h"
+#include "snes/dma.h"
 #include "snes/interp_bridge.h"
+#include "snes/ppu.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,7 +32,16 @@ bool FzeroRuleEnabled(FzeroRule r) {
 }
 bool FzeroBsCars(void) { return cars; }
 bool FzeroBsTracks(void) { return tracks; }
-bool FzeroGameplayActive(void) { return settings.enabled || cars != tracks || settings.vehicle_packs || settings.stock_rebalance; }
+bool FzeroPracticeGhosts(void) { return settings.practice_ghosts; }
+static bool deluxe_content(void) {
+  return cars || tracks || settings.vehicle_packs || settings.stock_rebalance;
+}
+/* The Deluxe program lists its BS leagues natively. Whenever it runs without
+ * them, the catalog menu owns league selection. */
+bool FzeroGameplayActive(void) {
+  return (settings.enabled & ~FZERO_RULE_PRESENTATION_MASK) ||
+      cars != tracks || settings.vehicle_packs || settings.stock_rebalance;
+}
 const FzeroGameplaySettings *FzeroGameplaySettingsCurrent(void) {
   return &settings;
 }
@@ -111,6 +122,9 @@ void FzeroGameplayHeadless(bool deluxe) {
     FzeroTrackLoaderEnable(false);
   if (!getenv("FZERO_TEST_LEGACY_PROFILES")) s.enabled &= ~7u;
   FzeroGameplayConfigure(&s, vehicles, courses);
+  /* Keep historical headless defaults unless the workload requests ghosts. */
+  env = getenv("FZERO_GHOSTS");
+  settings.practice_ghosts = env ? atoi(env) != 0 : deluxe_content();
 }
 static unsigned r16(unsigned a) {
   return g_ram[a] | (unsigned)g_ram[a + 1] << 8;
@@ -119,6 +133,37 @@ static void w16(unsigned a, unsigned v) {
   g_ram[a] = (uint8_t)v;
   g_ram[a + 1] = (uint8_t)(v >> 8);
 }
+unsigned FzeroGhostlessRival(unsigned current, unsigned buttons, unsigned first) {
+  /* The native Practice list ends ... cars, No Rival ($FF), Ghost ($FE).
+   * Without ghosts, Select wraps from No Rival to the first car and Down
+   * stops there. A cursor restored on Ghost moves up to No Rival. */
+  if (current == 0xff && (buttons & 0x2f00) == 0x2000)
+    return first;
+  return current == 0xfe ? 0xff : current;
+}
+/* The Deluxe rival panel is a static tilemap. Its Ghost row is the eleven
+ * cells that $1E:D0A6 rewrites from buffer $7F:AD62, VRAM word $16B1, in the
+ * panel font at tile $100: "GH"OST or, for a broadcast ghost, "ST"AFF GHOST. */
+enum { GHOST_ROW = 0x16b1, GHOST_ROW_CELLS = 11 };
+static uint16_t ghost_row[GHOST_ROW_CELLS];
+static bool ghost_row_hidden;
+void FzeroGhostsBeginFrame(Ppu *ppu, const uint8_t *ram) {
+  ghost_row_hidden = false;
+  if (!FzeroDeluxeActive() || settings.practice_ghosts || ram[0x54] != 1 || !ram[0x58])
+    return;
+  unsigned first = ppu->vram[GHOST_ROW] & 0x3ff, second = ppu->vram[GHOST_ROW + 1] & 0x3ff;
+  if (!(first == 0x14c && second == 0x14e) && !(first == 0x164 && second == 0x166))
+    return;
+  memcpy(ghost_row, ppu->vram + GHOST_ROW, sizeof(ghost_row));
+  for (unsigned i = 0; i < GHOST_ROW_CELLS; ++i)
+    ppu->vram[GHOST_ROW + i] = 0x2000;
+  ghost_row_hidden = true;
+}
+void FzeroGhostsEndFrame(Ppu *ppu) {
+  if (ghost_row_hidden)
+    memcpy(ppu->vram + GHOST_ROW, ghost_row, sizeof(ghost_row));
+  ghost_row_hidden = false;
+}
 static void accum(CpuState *cpu, unsigned value) {
   cpu_write_a_m(cpu, (uint16_t)value);
   cpu->_flag_Z = !value;
@@ -126,6 +171,14 @@ static void accum(CpuState *cpu, unsigned value) {
 }
 static uint8_t rom8(unsigned pc) {
   return cpu_read8(&g_cpu, (uint8_t)(pc >> 16), (uint16_t)pc);
+}
+
+static void drift_art_dma(uint8_t bank, uint16_t source, uint16_t target, uint16_t bytes) {
+  /* Retail's second nose-piece upload lands one VRAM word late. Consume the
+   * two lower tiles at their intended OBJ position through the real DMA.
+   * Redirect before the transfer so the following tile keeps its first word. */
+  if ((bank & 0x7f) == 0x0b && source == 0xfe00 && target == 0x49c1 && bytes == 0x40)
+    ppu_write(g_ppu, 0x16, 0xc0);
 }
 static unsigned feature_for_rule(FzeroRule rule) {
   return rule == FZERO_RULE_DMAG ? FZERO_COURSE_GRIP_MAGNETS
@@ -234,10 +287,8 @@ bool FzeroGameplayPrepare(uint8_t **rom, size_t *size) {
       (*rom)[0xf5958 + i] = (uint8_t)i;
     (*rom)[0xf5963] = 0;
   }
-  if (!settings.enabled) {
-    if (!FzeroMsuApplyConfigured(rom,size)) { snprintf(error,sizeof(error),"%.190s",FzeroMsuError());return false; }
+  if (!(settings.enabled & ~FZERO_RULE_PRESENTATION_MASK))
     return sign_program(*rom, *size);
-  }
   uint8_t *grown = realloc(*rom, 0x400000);
   if (!grown) {
     snprintf(error, sizeof(error), "Cannot allocate CGP rule cartridge");
@@ -261,12 +312,11 @@ bool FzeroGameplayPrepare(uint8_t **rom, size_t *size) {
     /* Complete native adapters below supply these at course boundaries.
      * Installing their donor ASM globally would bypass scoping when a hook
      * declines to run on an unrelated course. */
-    if (FZERO_RULE_COURSE_MASK & (1u << rule))
+    if ((FZERO_RULE_COURSE_MASK | FZERO_RULE_PRESENTATION_MASK) & (1u << rule))
       continue;
     unsigned patch = rule + 6 + (rule > FZERO_RULE_RAINBOW);
     apply(grown, patch);
   }
-  if (!FzeroMsuApplyConfigured(rom,size)) { snprintf(error,sizeof(error),"%.190s",FzeroMsuError());return false; }
   if (!sign_program(*rom, *size)) return false;
   fprintf(
       stderr,
@@ -313,12 +363,6 @@ static void rule_hook(CpuState *cpu, uint32_t pc) {
       interp_bridge_pre_opcode_redirect(0x1eb80a);
     }
     break;
-  case CGP_MSU_SELECTOR: {
-    unsigned value = FzeroGameplayMusicTrack(g_ram[0x46] & 7);
-    accum(cpu, value);
-    interp_bridge_pre_opcode_redirect(CGP_MSU_RETURN);
-    break;
-  }
   case 0x008976:
     if (has_fall_down()) {
       g_ram[0xadf] = fall_down() ? 255 : 0;
@@ -404,6 +448,22 @@ static void rule_hook(CpuState *cpu, uint32_t pc) {
   case 0x1ed04f:
     if (!cars && (cpu->A & 255) < 8)
       accum(cpu, cpu->A & 3);
+    if (!settings.practice_ghosts && (cpu->A & 255) == 0xfe)
+      accum(cpu, FzeroGhostlessRival(g_ram[0x14c8a], r16(0x67), 0));
+    break;
+  case 0x1eb2e6:
+    /* Race setup with ghosts off: no recording, playback or authored ghost,
+     * so the results screen never offers Save Ghost. Resume at the routine's
+     * own no-ghost exit, after the PLP that pairs with the skipped PHP. */
+    g_ram[0x14ca0] = g_ram[0x14ca1] = 0;
+    if (g_ram[0xcf2] == 0xfe)
+      g_ram[0xcf2] = 0xff;
+    interp_bridge_pre_opcode_redirect(0x1eb413);
+    break;
+  case 0x1ec014:
+    /* Results screen: "recording" is what brings up Save Ghost. A snapshot
+     * taken with ghosts on may still carry it into a ghostless session. */
+    g_ram[0x14ca0] &= (uint8_t)~4u;
     break;
   case 0x00b890: {
     if (!effective_rule(FZERO_RULE_DMAG) && !FzeroRuleEnabled(FZERO_RULE_TUNING) && !FzeroVehiclesActive()) break;
@@ -583,11 +643,16 @@ void FzeroGameplayInstallHooks(void) {
   }
   class_last_input = 0;
   class_hold = 0;
+  dma_set_vram_notify_hook(FzeroRuleEnabled(FZERO_RULE_ANIMATION) ? drift_art_dma : NULL);
   if (FzeroDeluxeActive() && !tracks)
     snes_program_sources_require_hook(0x1eb805, rule_hook, "fzero_gameplay");
-  if (FzeroDeluxeActive() && !cars) {
+  if (FzeroDeluxeActive() && !cars)
     snes_program_sources_require_hook(0x1ec740, rule_hook, "fzero_gameplay");
+  if (FzeroDeluxeActive() && (!cars || !settings.practice_ghosts))
     snes_program_sources_require_hook(0x1ed04f, rule_hook, "fzero_gameplay");
+  if (FzeroDeluxeActive() && !settings.practice_ghosts) {
+    snes_program_sources_require_hook(0x1eb2e6, rule_hook, "fzero_gameplay");
+    snes_program_sources_require_hook(0x1ec014, rule_hook, "fzero_gameplay");
   }
   if (has_fall_down()) {
     snes_program_sources_require_hook(0x008976, rule_hook, "fzero_gameplay");
@@ -599,8 +664,6 @@ void FzeroGameplayInstallHooks(void) {
     snes_program_sources_require_hook(0x009c55, rule_hook, "fzero_gameplay");
     snes_program_sources_require_hook(0x009c6b, rule_hook, "fzero_gameplay");
   }
-  if (FzeroRuleEnabled(FZERO_RULE_MSU))
-    snes_program_sources_require_hook(CGP_MSU_SELECTOR, rule_hook, "fzero_gameplay");
   if (available_rule(FZERO_RULE_DMAG)) {
     snes_program_sources_require_hook(0x00b8e6, rule_hook, "fzero_gameplay");
     const unsigned sites[] = {0x0098b1, 0x0098bc, 0x0098ce, 0x0098f1, 0x0098f9, 0x009b59};
@@ -656,11 +719,17 @@ uint16_t FzeroGameplayMenuInput(uint16_t input, const uint8_t *ram) {
   return input;
 }
 
-void FzeroGameplayBuildVehicleProfile(uint8_t *image,unsigned group) {
-  if(!image || group<1 || group>3)return;
-  unsigned indices[]={group-1,group+2,group+5};
-  for(unsigned n=0;n<3;++n) {
-    const RulePatch *p=&rule_patches[0][indices[n]];
-    for(unsigned i=0;i<p->count;++i)memcpy(image+p->writes[i].offset,p->writes[i].data,p->writes[i].size);
+void FzeroGameplayVehicleData(unsigned group, unsigned offset, uint8_t *data, size_t size) {
+  const unsigned indices[] = {group - 1, group + 2, group + 5};
+  for (unsigned n = 0; n < sizeof(indices) / sizeof(*indices); ++n) {
+    const RulePatch *patch = &rule_patches[0][indices[n]];
+    for (unsigned i = 0; i < patch->count; ++i) {
+      const RuleWrite *write = &patch->writes[i];
+      unsigned first = write->offset > offset ? write->offset : offset;
+      unsigned end = write->offset + write->size;
+      if (end > offset + size) end = (unsigned)(offset + size);
+      if (first < end)
+        memcpy(data + (first - offset), write->data + (first - write->offset), end - first);
+    }
   }
 }

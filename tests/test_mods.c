@@ -2,6 +2,7 @@
 #include "fzero_netplay_mods.h"
 #include "fzero_tracks.h"
 #include "fzero_course_file.h"
+#include "fzero_title.h"
 #include "sha256.h"
 #ifdef _WIN32
 #include <direct.h>
@@ -13,6 +14,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _MSC_VER
+#include <unistd.h>
+#endif
 #define CHECK(e) do { if (!(e)) { fprintf(stderr, "%d: %s\n", __LINE__, #e); exit(1); } } while (0)
 /* The launcher reads installed data packs, not the retired global artwork
  * list. Give this ROM-free settings test a small authored installed catalog. */
@@ -49,6 +53,22 @@ static void fixture_packs(void) {
   setenv("FZERO_PACKS_DIR","test-mod-packs",1);
 #endif
 }
+static void packs_dir(const char *dir) {
+#ifdef _WIN32
+  _putenv_s("FZERO_PACKS_DIR",dir);
+#else
+  setenv("FZERO_PACKS_DIR",dir,1);
+#endif
+}
+static bool fake_built_flag, fake_build_ok;
+static unsigned fake_builds;
+static bool fake_built(void) {return fake_built_flag;}
+static bool fake_build(const char *image,char *error,size_t cap) {
+  ++fake_builds;CHECK(image && !strcmp(image,"rom.sfc"));
+  if(!fake_build_ok) {snprintf(error,cap,"helper: Choose the original F-Zero USA game image in the launcher.");return false;}
+  packs_dir("../test-mod-packs");fake_built_flag=true;return FzeroTracksReload();
+}
+static int report_progress(void *ctx,float fraction,const char *text) {(void)ctx;(void)fraction;CHECK(text && *text);return 1;}
 int main(int argc,char **argv) {
   fixture_packs();
   remove("test-mod-tracks/loader.cfg");
@@ -73,7 +93,7 @@ int main(int argc,char **argv) {
   FzeroVideoStock(&s);
   CHECK(p->feature_get(NULL,3,&f) && !strcmp(f.status,"Native resolution"));
   const CpCatalog *catalog = FzeroTracksCatalog();
-  CHECK(p->package_count(NULL) == 7 + FZERO_RULE_COUNT && p->feature_count(NULL) == p->package_count(NULL));
+  CHECK(p->package_count(NULL) == 8 + FZERO_RULE_COUNT && p->feature_count(NULL) == p->package_count(NULL));
   for(int i=0;i<p->feature_count(NULL);++i) {
     RecompLauncherCModPackage package;
     CHECK(p->package_get(NULL,i,&package) && p->feature_get(NULL,i,&f));
@@ -154,6 +174,12 @@ int main(int argc,char **argv) {
       CHECK(p->feature_enable(NULL,pack.package_id,pack.id,0));
       continue;
     }
+    if (!strcmp(pack.id, "practice-ghosts")) {
+      CHECK(!strcmp(pack.package_id, "fzero-practice-ghosts") && !pack.option_count);
+      CHECK(!strcmp(pack.group, "Game Modes") && pack.enabled == (int)s.gameplay.practice_ghosts);
+      CHECK(!p->feature_option_get(NULL, pack.package_id, pack.id, 0, &option));
+      continue;
+    }
     if (!strcmp(pack.id, "crash-replay")) {
       CHECK(!strcmp(pack.package_id, "fzero-crash-replay") && !pack.option_count);
       CHECK(p->feature_enable(NULL, pack.package_id, pack.id, 1) && s.crash_replay);
@@ -219,6 +245,22 @@ int main(int argc,char **argv) {
   CHECK(p->commit(NULL,NULL) && FzeroVideoLoad(&loaded,"test-mods.ini") && loaded.gameplay.always_records);
   CHECK(p->feature_enable(NULL,"fzero-always-records","always-records",0));
   CHECK(p->commit(NULL,NULL) && FzeroVideoLoad(&loaded,"test-mods.ini") && !loaded.gameplay.always_records);
+  /* Practice ghosts: one standalone switch, no vehicle or course side effects. */
+  {
+    RecompLauncherCModFeature ghosts; bool listed=false;
+    for (int i=0; i<p->feature_count(NULL); ++i)
+      if (p->feature_get(NULL,i,&ghosts) && !strcmp(ghosts.package_id,"fzero-practice-ghosts")) { listed=true; break; }
+    CHECK(listed && !strcmp(ghosts.id,"practice-ghosts") && !strcmp(ghosts.name,"Practice ghosts"));
+    CHECK(!ghosts.option_count && !ghosts.hidden && ghosts.enabled==(int)s.gameplay.practice_ghosts);
+    FzeroVideoSettings before=s;
+    CHECK(p->feature_enable(NULL,"fzero-practice-ghosts","practice-ghosts",0) && !s.gameplay.practice_ghosts);
+    CHECK(p->commit(NULL,NULL) && FzeroVideoLoad(&loaded,"test-mods.ini") && !loaded.gameplay.practice_ghosts);
+    CHECK(p->feature_enable(NULL,"fzero-practice-ghosts","practice-ghosts",1) && s.gameplay.practice_ghosts);
+    CHECK(p->commit(NULL,NULL) && FzeroVideoLoad(&loaded,"test-mods.ini") && loaded.gameplay.practice_ghosts);
+    before.gameplay.practice_ghosts=s.gameplay.practice_ghosts;
+    CHECK(s.bs_deluxe==before.bs_deluxe && s.bs_tracks==before.bs_tracks &&
+          !memcmp(&s.gameplay,&before.gameplay,sizeof(s.gameplay)));
+  }
   CHECK(!p->feature_enable(NULL,"cgp-credits","rules",1));
   CHECK(!p->feature_enable(NULL,"cgp-tuning","rules",1));
   CHECK(!p->feature_enable(NULL,"cgp-boost","rules",1));
@@ -383,6 +425,7 @@ int main(int argc,char **argv) {
   CHECK(p->preset_count(NULL)==3);
   for (unsigned extra=0; extra<4; ++extra) {
     s.gameplay.always_records=(extra&1)!=0;
+    s.gameplay.practice_ghosts=(extra&2)!=0;
     if (max) CHECK(FzeroTracksEnable(max,(extra&1)!=0));
     if (bower) CHECK(FzeroTracksEnable(bower,(extra&2)!=0));
     s.enhanced=true;s.fps_enabled=true;s.fps=144;s.hd_mode7=true;s.hd_scale=3;s.diagnostics=true;
@@ -403,6 +446,7 @@ int main(int argc,char **argv) {
       CHECK(s.gameplay.stock_rebalance==(pick==2?15u:0u));
       CHECK(s.gameplay.enabled==(pick==2?FZERO_RULE_SELECTABLE_MASK:0u));
       CHECK(s.gameplay.always_records==((extra&1)!=0));
+      CHECK(s.gameplay.practice_ghosts==((extra&2)!=0)); /* Every preset leaves ghosts alone. */
       CHECK(io.msu1_enabled==(pick==2));
       CHECK(FzeroTracksEnabled(cgp)==(pick==2));
       CHECK(FzeroTracksTitleEnabled()==(pick==2));
@@ -432,6 +476,110 @@ int main(int argc,char **argv) {
     CHECK(s.gameplay.enabled & (1u<<FZERO_RULE_LEGEND));
     CHECK(p->preset_apply(NULL,"vanilla",&io) && !io.msu1_enabled);
     CHECK(!strcmp(io.msu1_dir,custom ? "my external CGP music" : ""));
+  }
+  {
+    remove("test-saved-mods.ini.preset-01.ini");
+    RecompLauncherCSettings io = {.volume = 37, .rewind_enabled = 1, .fullscreen = 2};
+    FzeroVideoDefaults(&s);
+    p = FzeroModsProvider(&s, "test-saved-mods.ini", false);
+    CHECK(p->preset_count(NULL) == 3 && p->preset_store && p->preset_delete);
+    CHECK(p->preset_apply(NULL, "cgp", &io));
+    s.gameplay.practice_ghosts = false;
+    s.hd_mode7 = false;
+    CHECK(!p->preset_store(NULL, NULL, "vanilla", &io));
+    CHECK(!p->preset_store(NULL, NULL, "    ", &io));
+    CHECK(p->preset_store(NULL, NULL, "Time Trials", &io));
+    CHECK(!p->preset_store(NULL, NULL, "time trials", &io));
+    CHECK(p->preset_count(NULL) == 4);
+    RecompLauncherCModPreset saved;
+    CHECK(p->preset_get(NULL, 3, &saved) && saved.editable && !strcmp(saved.name, "Time Trials"));
+    char id[sizeof(saved.id)];
+    strcpy(id, saved.id);
+    CHECK(!strcmp(p->preset_current(NULL, &io), id));
+
+    CHECK(p->preset_apply(NULL, "vanilla", &io) && !s.gameplay.practice_ghosts);
+    s.gameplay.practice_ghosts = true;
+    s.hd_mode7 = true;
+    io.volume = 83;
+    p = FzeroModsProvider(&s, "test-saved-mods.ini", false);
+    CHECK(p->preset_apply(NULL, id, &io));
+    CHECK(!s.gameplay.practice_ghosts && !s.hd_mode7 && s.gameplay.vehicle_packs == 7);
+    CHECK(s.gameplay.stock_rebalance == 15 && FzeroTrackLoaderEnabled());
+    CHECK(io.msu1_enabled && io.volume == 83 && io.rewind_enabled == 1 && io.fullscreen == 2);
+    CHECK(p->preset_store(NULL, id, "Practice Grid", NULL));
+    s.gameplay.practice_ghosts = true;
+    CHECK(p->preset_store(NULL, id, NULL, &io));
+    s.gameplay.practice_ghosts = false;
+    p = FzeroModsProvider(&s, "test-saved-mods.ini", false);
+    CHECK(p->preset_get(NULL, 3, &saved) && !strcmp(saved.name, "Practice Grid") && !strcmp(saved.id, id));
+    CHECK(p->preset_apply(NULL, id, &io) && s.gameplay.practice_ghosts);
+    CHECK(p->preset_delete(NULL, id));
+    p = FzeroModsProvider(&s, "test-mods.ini", false);
+    CHECK(p->preset_count(NULL) == 3 && !p->preset_apply(NULL, id, &io));
+  }
+  /* A fresh download derives the included packs from the player's image.
+   * Choosing a Mods option that needs them builds them then, on recomp-ui's
+   * preparation worker, and applies the choice only once they exist. Work in
+   * a private directory: the build tree may hold real assets. */
+  {
+    char home[1024];CHECK(getcwd(home,sizeof(home)));
+    MODS_MKDIR("test-mod-fresh");CHECK(!chdir("test-mod-fresh"));
+    MODS_MKDIR("assets");MODS_MKDIR("assets/track-packs");MODS_MKDIR("empty-packs");
+    remove("tracks/loader.cfg");remove("assets/track-packs/cgp.bps");remove("assets/track-packs/cgp.ini");
+    packs_dir("empty-packs");
+    FzeroVideoSettings fresh_install;FzeroVideoDefaults(&fresh_install);
+    RecompLauncherCSettings io={0};
+    CHECK(FzeroTracksInit("tracks",true));
+    FzeroModsSetIncludedBuild(fake_build,fake_built);
+    p=FzeroModsProvider(&fresh_install,"fresh-mods.ini",false);
+    CHECK(p->try_commit && p->prepare_with_progress && p->preparation_revision);
+    CHECK(!p->preset_apply(NULL,"cgp",&io) && strstr(p->last_error(NULL),"does not include"));
+    fixture_write("assets/track-packs/cgp.bps","BPS1",4);
+    fixture_write("assets/track-packs/cgp.ini","id=cgp\n",7);
+    CHECK(FzeroTracksIncludedSource("cgp") && !FzeroTracksIncludedSource("../cgp"));
+    /* No game image selected yet: the refusal names it. */
+    CHECK(!p->preset_apply(NULL,"cgp",&io) && strstr(p->last_error(NULL),"game image first"));
+    CHECK(p->preset_apply(NULL,"vanilla",&io) && !strcmp(p->preset_current(NULL,&io),"vanilla"));
+    /* The launcher reports the selected image; nothing is outstanding. */
+    CHECK(p->try_commit(NULL,"rom.sfc")==1);
+    unsigned long long revision=p->preparation_revision(NULL);
+    CHECK(p->prepare_with_progress(NULL,"rom.sfc",report_progress,NULL)==1 && !fake_builds);
+    /* Click CGP: a build is requested, the previous preset stays meanwhile. */
+    CHECK(p->preset_apply(NULL,"cgp",&io));
+    CHECK(p->preparation_revision(NULL)!=revision && p->try_commit(NULL,"rom.sfc")==0);
+    CHECK(!strcmp(p->preset_current(NULL,&io),"vanilla") && !io.msu1_enabled);
+    /* A failed build reports its real error and keeps Vanilla. */
+    fake_build_ok=false;
+    CHECK(!p->prepare_with_progress(NULL,"rom.sfc",report_progress,NULL) && fake_builds==1);
+    CHECK(strstr(p->last_error(NULL),"original F-Zero USA game image"));
+    CHECK(!strcmp(p->preset_current(NULL,&io),"vanilla") && p->try_commit(NULL,"rom.sfc")==1);
+    /* Clicked again: builds, then the preset is applied and shown. An unsaved
+     * choice made before the build (loader off) is kept by the reload. */
+    fake_build_ok=true;
+    CHECK(p->preset_apply(NULL,"cgp",&io) && p->try_commit(NULL,"rom.sfc")==0);
+    CHECK(p->prepare_with_progress(NULL,"rom.sfc",report_progress,NULL)==1 && fake_builds==2);
+    FILE *saved=fopen("tracks/loader.cfg","rb");CHECK(!saved); /* building never commits */
+    CHECK(cp_catalog_find(FzeroTracksCatalog(),"cgp") && FzeroTitleFind("cgp"));
+    CHECK(!strcmp(p->preset_current(NULL,&io),"cgp") && io.msu1_enabled);
+    CHECK(FzeroTrackLoaderEnabled() && FzeroTracksTitleEnabled() && !strcmp(FzeroTracksTitleStyle(),"cgp"));
+    CHECK(p->try_commit(NULL,"rom.sfc")==1);
+    /* Built: later clicks apply at once; commit persists like any choice. */
+    CHECK(p->preset_apply(NULL,"vanilla",&io) && p->preset_apply(NULL,"cgp",&io) && p->try_commit(NULL,"rom.sfc")==1);
+    CHECK(p->commit(NULL,NULL) && FzeroTracksInit("tracks",true));
+    CHECK(!strcmp(p->preset_current(NULL,&io),"cgp"));
+    /* The Track Pack Loader switch builds the same way when packs are missing. */
+    CHECK(p->preset_apply(NULL,"vanilla",&io) && !FzeroTrackLoaderEnabled());
+    fake_built_flag=false;
+    CHECK(p->feature_enable(NULL,"track-pack-loader","tracks",1)==1);
+    CHECK(!FzeroTrackLoaderEnabled() && p->try_commit(NULL,"rom.sfc")==0);
+    CHECK(p->prepare_with_progress(NULL,"rom.sfc",report_progress,NULL)==1 && fake_builds==3);
+    CHECK(FzeroTrackLoaderEnabled() && !fresh_install.bs_tracks);
+    FzeroModsSetIncludedBuild(NULL,NULL);
+    CHECK(!chdir(home));
+    packs_dir("test-mod-packs");
+    /* Return to the state the vanilla preset above left in memory. */
+    CHECK(FzeroTracksInit("test-mod-tracks",true));
+    FzeroTrackLoaderEnable(false);FzeroTracksEnableTitle(false);CHECK(FzeroTracksSetTitleStyle("original"));
   }
   /* The Game FPS control is optional and independent of recording/presentation. */
   FzeroVideoDefaults(&s);

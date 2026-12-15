@@ -5,6 +5,7 @@
 #include "fzero_deluxe.h"
 #include "fzero_records.h"
 #include "fzero_native_font.h"
+#include "fzero_practice_runtime.h"
 #include "snes/cart.h"
 #include "snes/ppu.h"
 extern Snes *g_snes;
@@ -290,21 +291,101 @@ static bool league_panel_loaded(void) {
   }
   return false;
 }
+/* Results prompts use the original two-plane OBJ lettering, including its
+ * black outline and palette shading. These resources also exist in retail. */
+static void prompt_tile(Canvas c, int x, int y, unsigned tile, unsigned palette, bool flip_y) {
+  const uint8_t *glyph = FzeroNativeLetterTile(g_snes->cart->rom, g_snes->cart->romSize, tile);
+  if (!glyph) return;
+  for (unsigned yy = 0; yy < 8; ++yy) {
+    unsigned row = flip_y ? 7 - yy : yy;
+    for (unsigned xx = 0; xx < 8; ++xx) {
+      unsigned pixel = (glyph[row * 2] >> (7-xx) & 1) |
+          (glyph[row * 2 + 1] >> (7-xx) & 1) << 1;
+      if (pixel) box(c, x + xx, y + yy, 1, 1,
+                     record_color(g_snes->ppu->cgram[128 + palette * 16 + pixel]));
+    }
+  }
+}
+static void prompt_text(Canvas c, int x, int y, const char *label, unsigned palette) {
+  static const uint8_t alphabet[] = {
+    0x64,0x65,0x66,0x67,0x68,0x69,0x6a,0x6b,0x8e,0x6c,0x6e,0x6f,0x8a,
+    0x8b,0x8c,0x8d,0x6d,0x8f,0xa0,0xa1,0xa2,0xa3,0xa4,0xa6,0xa5,0xa7
+  };
+  for (unsigned i = 0; label[i]; ++i) {
+    unsigned ch = label[i];
+    unsigned tile = ch >= 'A' && ch <= 'Z' ? alphabet[ch-'A'] : ch == '?' ? 0xa9 : 0;
+    if (!tile) continue;
+    prompt_tile(c, x + i*8, y, tile, palette, false);
+    prompt_tile(c, x + i*8, y+8, tile+16, palette, false);
+  }
+}
+static void prompt_bracket(Canvas c, int x, int y, bool right) {
+  unsigned tile = right ? 0xba : 0xaa;
+  prompt_tile(c, x, y, tile, 2, false);
+  prompt_tile(c, x, y+8, tile, 2, true);
+}
+static void practice_ghost_overlay(Canvas c, const uint8_t *ram) {
+  FzeroPracticeGhostView view = FzeroPracticeGhostViewAt(ram);
+  if (view.panel == FZERO_GHOST_PANEL_RIVAL) {
+    /* Substate 4 begins while the car card is still fading out. The actual
+     * RIVAL heading in BG2 owns the visible panel, including its fade-in. */
+    const Ppu *ppu = g_snes->ppu;
+    if (!FzeroPracticeGhostRivalVisible(ppu, ram)) return;
+    if (view.selected) {
+      box(c, 119, 150, 90, 16, 0xff000000);
+      menu_text(c, 136, 152, "NO RIVAL", 8, MENU_GREY);
+      /* Reuse the stock cursor's OBJ tile, moved to the added row. */
+      unsigned at = (ppu->obsel & 7) * 8192 + 0x12f * 16;
+      for (unsigned y = 0; y < 8; ++y)
+        for (unsigned x = 0; x < 8; ++x) {
+          unsigned bits = ppu->vram[(at + y) & 0x7fff];
+          unsigned high = ppu->vram[(at + y + 8) & 0x7fff];
+          unsigned pixel = (bits >> (7-x) & 1) | (bits >> (15-x) & 1) << 1 |
+              (high >> (7-x) & 1) << 2 | (high >> (15-x) & 1) << 3;
+          if (pixel) box(c, 127 - x, 168 + y, 1, 1, record_color(ppu->cgram[144 + pixel]));
+        }
+    }
+    menu_text(c, 136, 168, "GHOST", 5, view.selected ? MENU_CYAN : MENU_GREY);
+    return;
+  }
+  if (view.panel == FZERO_GHOST_PANEL_CHOOSE) {
+    /* Keep the original course preview and PUSH SELECT prompt. Saved-run
+     * controls belong on the Mods page; only a genuine load error adds text. */
+    if (view.error != FZERO_GHOST_OK)
+      prompt_text(c, 88, 176, "GHOST ERROR", 2);
+    return;
+  }
+  if (view.panel == FZERO_GHOST_PANEL_SAVE) {
+    prompt_text(c, 80, 80, "SAVE GHOST ?", 0);
+    if (view.error != FZERO_GHOST_OK)
+      prompt_text(c, 72, 144, view.error == FZERO_GHOST_FULL ? "STORAGE LIMIT" : "SAVE FAILED", 2);
+    prompt_text(c, 80, 112, "YES", 1);
+    prompt_text(c, 152, 112, "NO", 3);
+    prompt_bracket(c, view.selected ? 68 : 140, 112, false);
+    prompt_bracket(c, view.selected ? 104 : 168, 112, true);
+  }
+}
+
 void FzeroTracksOverlay(uint32_t *pixels, unsigned width, unsigned height, size_t pitch,const uint8_t *ram) {
   FzeroRecordsOverlay(pixels, width, height, pitch,ram);
-  if (!pixels || !FzeroTracksMenuVisibleAt(ram) || !league_panel_loaded() || height < 224 || height % 224)
+  if (!pixels || height < 224 || height % 224)
     return;
-  static bool logged;
-  if (!logged) {
-    fprintf(stderr, "[track-library] in-game menu overlay %ux%u\n", width, height);
-    logged = true;
-  }
   unsigned scale = height / 224;
   if (width / scale < 256)
     return;
   unsigned brightness = g_snes->ppu->inidisp;
   Canvas c = {pixels, pitch, scale, (width / scale - 256) / 2,
               brightness & 128 ? 0 : brightness & 15};
+  if (c.brightness) {
+    practice_ghost_overlay(c, ram);
+  }
+  if (!FzeroTracksMenuVisibleAt(ram) || !league_panel_loaded())
+    return;
+  static bool logged;
+  if (!logged) {
+    fprintf(stderr, "[track-library] in-game menu overlay %ux%u\n", width, height);
+    logged = true;
+  }
   unsigned count = FzeroTracksRuntimeCount(), selected = FzeroTracksMenuIndex();
   bool practice = ram[0x58] != 0;
   bool choosing_class = !practice && FzeroTracksClassSelectedAt(ram);

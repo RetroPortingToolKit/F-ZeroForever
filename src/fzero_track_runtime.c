@@ -3,6 +3,8 @@
 #include "fzero_course_runtime.h"
 #include "fzero_deluxe.h"
 #include "fzero_gameplay.h"
+#include "fzero_practice_legacy.h"
+#include "fzero_practice_runtime.h"
 #include "fzero_vehicles.h"
 #include "fzero_title.h"
 #include "fzero_records.h"
@@ -164,7 +166,9 @@ static bool previous_practice(unsigned n, const char *vehicle, uint8_t records[0
 }
 void FzeroTracksReadRecords(unsigned n, const char *vehicle, uint8_t records[0x400]) {
   uint8_t key[32], previous[0x400];
-  FzeroRecordsRead(FzeroTracksRecordKey(n, vehicle, key) ? key : NULL, records);
+  bool keyed = FzeroTracksRecordKey(n, vehicle, key);
+  FzeroRecordsRead(keyed ? key : NULL, records);
+  FzeroRecordsMergeTwin(keyed ? key : NULL, records);
   const CpCup *cup = FzeroTracksRuntimeCup(n, NULL);
   if (cup && previous_practice(n, vehicle, previous))
     FzeroRecordsMergeCup(records, previous, cup->slot);
@@ -289,7 +293,8 @@ bool FzeroTracksPrepare(uint8_t **rom, size_t *size, bool deluxe, const char *de
   }
   (void)deluxe;
   if (!FzeroVehiclesLoad(*rom,*size,error,sizeof(error))) { FzeroTracksReport(error); return false; }
-  if (!FzeroDeluxePrepare(rom, size, FzeroBsCars() || FzeroBsTracks() || FzeroVehiclesActive(), deluxe_path))
+  if (!FzeroDeluxePrepare(rom, size, FzeroBsCars() || FzeroBsTracks() || FzeroVehiclesActive(),
+                          deluxe_path))
     return false;
   if (!FzeroVehiclesPrepare(rom,size,error,sizeof(error))) { FzeroTracksReport(error); return false; }
   if (FzeroTracksStateActive()) {
@@ -370,14 +375,25 @@ bool FzeroTracksPrepare(uint8_t **rom, size_t *size, bool deluxe, const char *de
 }
 bool FzeroTracksSelectSaveRoot(void) {
   size_t original_root_length=strlen(RtlSaveRoot());
+  FzeroPracticeGhostRoot(RtlSaveRoot());
   if (!FzeroDeluxeSelectSaveRoot())
     return false;
-  if (FzeroGameplaySettingsCurrent()->enabled || FzeroVehiclesActive()) {
-    char hex[65],root[96]; cp_hash_format(FzeroGameplaySignature(),hex);
+  if ((FzeroGameplaySettingsCurrent()->enabled & ~FZERO_RULE_PRESENTATION_MASK) || FzeroVehiclesActive()) {
+    char hex[65],root[RTL_SAVE_ROOT_MAX]; cp_hash_format(FzeroGameplaySignature(),hex);
     if(snprintf(root,sizeof(root),"%s/rules-%.16s",RtlSaveRoot(),hex)>=(int)sizeof(root))return false;
     RtlEnsureSaveDir();RtlSetSaveRoot(root);RtlEnsureSaveDir();
   }
-  if (FzeroTracksActive() && strlen(RtlSaveRoot()) + 41 >= 96) {
+  char twin[RTL_SAVE_ROOT_MAX];
+  if (!FzeroDeluxeActive() && snprintf(twin,sizeof(twin),"%s/ghosts",RtlSaveRoot())<(int)sizeof(twin))
+    FzeroRecordsSetTwin(twin,0x8000);
+  else FzeroRecordsSetTwin(NULL,0);
+  if (!FzeroDeluxeActive() && !FzeroTracksActive()) {
+    int length = snprintf(twin, sizeof(twin), "%s/" FZERO_LEGACY_MSU_RECORDS, RtlSaveRoot());
+    if (length >= 0 && (size_t)length < sizeof(twin)) FzeroRecordsAddTwin(twin, 0x800);
+    length = snprintf(twin, sizeof(twin), "%s/" FZERO_LEGACY_MSU_RECORDS "/ghosts", RtlSaveRoot());
+    if (length >= 0 && (size_t)length < sizeof(twin)) FzeroRecordsAddTwin(twin, 0x8000);
+  }
+  if (FzeroTracksActive() && strlen(RtlSaveRoot()) + 41 >= RTL_SAVE_ROOT_MAX) {
     FzeroTracksReport(
         "Save root is too long for course records; use a shorter SNESRECOMP_SAVE_ROOT");
     return false;
@@ -454,8 +470,10 @@ void FzeroTracksMenuTick(uint8_t *ram, uint32_t previous_scene) {
       ram[0x56] == 3 && (previous_scene >> 16) != 3)
     FzeroTracksRuntimeSelect(0);
   FzeroRecordsTick();
-  if (g_ram[0x54] == 0 && !FzeroRecordsViewState())
+  if (g_ram[0x54] == 0 && !FzeroRecordsViewState()) {
     FzeroTracksRecordsSelect(NULL);
+    FzeroRecordsMergeTwinBase();
+  }
   current_course();
 }
 uint16_t FzeroTracksMenuInput(uint16_t input, const uint8_t *ram) {
@@ -524,6 +542,12 @@ void FzeroTracksRefreshCourse(void) {
       uint8_t previous[0x400];
       if (previous_practice(menu_index, FzeroVehicleIdentity(), previous)) {
         FzeroRecordsMergeCup(g_sram, previous, active_cup->slot);
+        memcpy(g_ram + 0x14800, g_sram, 0x200);
+      }
+      memset(previous, 0, sizeof(previous));
+      memcpy(previous, g_sram, 0x200);
+      if (FzeroRecordsMergeTwin(key, previous)) {
+        memcpy(g_sram, previous, 0x200);
         memcpy(g_ram + 0x14800, g_sram, 0x200);
       }
       if (FzeroDeluxeActive() && g_ram[0x54] && g_ram[0x58] && g_ram[0x14c8a] == 0xfe) {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.0-alpha.8
+
+- Select Community Grand Prix before the first race. The launcher prepares the courses from the selected F-Zero (USA) image and shows progress.
+- Hear wall impacts and other effects while recorded music plays in solo and local versus races.
+- Save and restore named mod presets, race Practice ghosts, and see simulation and presentation frame rates separately.
+- Includes updated CGP vehicle artwork and the title-screen flicker fix. Online play keeps the current mainline netplay implementation.
+
 ## 2.1.2 - Volume shortcuts and clearer Mods labels
 
 - Apply volume shortcuts during play, including custom bindings and cleared

@@ -32,6 +32,7 @@
 #include "fzero_msu.h"
 #include "fzero_gameplay.h"
 #include "fzero_vehicles.h"
+#include "fzero_practice_runtime.h"
 #include "fzero_local.h"
 #include "fzero_online.h"
 #include "fzero_vs_menu.h"
@@ -305,7 +306,8 @@ static void run_one_frame(void) {
   snes_set_hdma_beam_enabled(g_snes, false);
   bool online_title=FzeroOnlineEnabled() && FzeroOnlineCompleted()->phase==FZERO_ONLINE_TITLE;
   RtlSetPadState(0,s_online_menu_bootstrap?0:FzeroLocalEnabled() && !online_title?FzeroLocalSetupInput():
-      FzeroVsMenuInput(FzeroTracksMenuInput(FzeroGameplayMenuInput(g_snes->input1_currentState,g_ram),g_ram),g_ram));
+      FzeroVsMenuInput(FzeroTracksMenuInput(FzeroGameplayMenuInput(
+          FzeroPracticeGhostInput(g_snes->input1_currentState, g_ram),g_ram),g_ram),g_ram));
   /* A consumed host menu confirmation must not execute the native handler
    * later in this frame. Its delayed joypad sample could otherwise select GP
    * before the host saves the single-player return point (notably with HD). */
@@ -427,6 +429,7 @@ static void run_one_frame(void) {
   if (!s_host_frames) s_frame_hdmaen = g_snesrecomp_last_hdmaen;
   s_host_frames++;
   FzeroTracksMenuTick(g_ram, previous_scene);
+  FzeroPracticeGhostTick(g_ram);
   FzeroLocalSetupTick(s_host_frames);
   FzeroVsMenuTick(g_ram);
 
@@ -467,6 +470,11 @@ void FzeroSetViewport(FzeroViewport viewport) {
 
 void FzeroPresent(double alpha) {
   discard_hd_jobs();
+  FzeroShip ghost;
+  bool ghost_visible = FzeroPracticeGhostBuildShip(&ghost, s_published_ram);
+  FzeroPracticeGhostView ghost_view = FzeroPracticeGhostViewAt(s_published_ram);
+  FzeroRendererPractice(ghost_visible ? &ghost : NULL,
+                       ghost_view.panel >= FZERO_GHOST_PANEL_SAVE);
   if(FzeroOnlineEnabled() && FzeroOnlineCompleted()->phase!=FZERO_ONLINE_RACE &&
       FzeroOnlineCompleted()->phase!=FZERO_ONLINE_TITLE) {
     s_hd_ready=false;
@@ -573,7 +581,8 @@ static void hdma_write_bus(void *context, uint8_t reg, uint8_t value) {
 void FzeroDrawPpuFrame(void) {
   if(s_menu_audio_only && !FzeroOnlineEnabled())return;
   if(FzeroLocalSession() && !s_restoring_local_assets) {if(!s_deferred_presentation)FzeroPresent(1);return;}
-  const bool capture = FzeroLocalEnabled() || s_viewport.enhanced || s_hd_scale || s_gpu_hd || getenv("FZERO_CAPTURE_FRAME") != NULL ||
+  const bool ghost_scene = FzeroPracticeGhostScene(s_published_ram);
+  const bool capture = ghost_scene || FzeroLocalEnabled() || s_viewport.enhanced || s_hd_scale || s_gpu_hd || getenv("FZERO_CAPTURE_FRAME") != NULL ||
                        getenv("FZERO_CAPTURE_FRAMES") != NULL;
   if (capture) {
     FzeroRendererBeginFrame(s_published_ram, s_host_frames);
@@ -661,6 +670,7 @@ void FzeroDrawPpuFrame(void) {
   }
 
   FzeroVehiclesBeginFrame(g_ppu, s_published_ram);
+  FzeroGhostsBeginFrame(g_ppu, s_published_ram);
   FzeroTracksIntroFrame(g_ppu,s_published_ram,true);
   for (int line = 0; line <= 224; line++) {
     for (uint8_t index = 0; index < s_irq_event_count; index++) {
@@ -701,15 +711,16 @@ void FzeroDrawPpuFrame(void) {
   ppu_handleVblank(g_ppu);
   if (capture) {
     FzeroRendererEndFrame(g_ppu, s_stock_pixels);
-    if (s_viewport.enhanced || s_hd_scale) {
+    if (s_viewport.enhanced || s_hd_scale || ghost_scene) {
       if (!s_deferred_presentation && !s_restoring_local_assets) FzeroPresent(1);
     }
-    if (!s_restoring_local_assets && s_output_pixels && !s_viewport.enhanced) for (unsigned y = 0; y < 224; ++y)
+    if (!s_restoring_local_assets && s_output_pixels && !s_viewport.enhanced && !ghost_scene) for (unsigned y = 0; y < 224; ++y)
         memcpy(s_output_pixels + y * s_output_pitch, s_stock_pixels + y * 256, 256 * 4);
     if(s_output_pixels)PpuBeginDrawing(g_ppu, s_output_pixels, s_output_pitch, kPpuRenderFlags_NewRenderer);
   }
   if(!s_restoring_local_assets && s_output_pixels && !s_viewport.enhanced)
     FzeroTracksOverlay((uint32_t *)s_output_pixels,256,224,s_output_pitch,s_published_ram);
+  FzeroGhostsEndFrame(g_ppu);
   FzeroVehiclesEndFrame(g_ppu);
   FzeroTracksIntroFrame(g_ppu,s_published_ram,false);
 
@@ -734,6 +745,7 @@ void FzeroDrawPpuFrame(void) {
 
 static void session_reset(void) {
   FzeroLocalShutdown();
+  FzeroPracticeGhostReset();
   FzeroRendererReset();
   FzeroTracksMenuReset();
   s_wide_projection_accepts = 0;
@@ -810,7 +822,7 @@ static bool online_frame_begin(uint32_t *inputs) {
 
 enum {
   kFzeroStateMagic = 0x4f52465au, /* "zFRO" */
-  kFzeroStateVersion = 2u,
+  kFzeroStateVersion = 5u,
 };
 
 /* ── Snapshot mode guard ──────────────────────────────────────────────────
@@ -865,6 +877,7 @@ typedef struct FzeroRuntimeState {
   DmaChannel frame_dma_channels[8];
   FzeroIrqEvent irq_events[kMaximumIrqEventsPerFrame];
   uint8_t music[FZERO_MSU_AUDIO_STATE_SIZE];
+  FzeroPracticeGhostState practice_ghost;
 } FzeroRuntimeState;
 
 static void fzero_state_save_extra(SaveLoadInfo *sli) {
@@ -886,6 +899,7 @@ static void fzero_state_save_extra(SaveLoadInfo *sli) {
   state.version = kFzeroStateVersion;
   state.mode = (uint8_t)FzeroStateModeCurrent();
   FzeroMsuSaveAudio(state.music);
+  FzeroPracticeGhostSaveState(&state.practice_ghost);
   FzeroTracksMenuState(state.reserved, false);
   if(FzeroVsMenuSelected())state.reserved[1]|=128;
   state.cpu = g_cpu;
@@ -976,6 +990,7 @@ static void fzero_state_load_extra(SaveLoadInfo *sli, uint32_t version) {
   if(FzeroOnlineEnabled())FzeroVsMenuRestoreInput(FzeroOnlineCompleted()->previous[0]);
   FzeroTracksMenuState(state.reserved, true);
   FzeroVehiclesLoaded();
+  FzeroPracticeGhostLoadState(&state.practice_ghost, g_ram);
   g_cpu = state.cpu;
   g_cpu.ram = g_ram;
   s_resume_pc = state.resume_pc;
@@ -1162,7 +1177,7 @@ static void fzero_on_state_loaded(uint32_t version) {
   g_snes->beamMasterLast = g_cpu.master_cycles;
   interp_bridge_set_master_deadline(0);
   s_loaded_runtime_state = false;
-  FzeroMsuRestoreAudio(g_ram,s_loaded_music);
+  FzeroMsuRestoreAudio(s_loaded_music);
   if (FzeroTracksStateActive() || FzeroLocalEnabled()) RtlApplyExecutionState();
 
   if(FzeroLocalEnabled()) {
