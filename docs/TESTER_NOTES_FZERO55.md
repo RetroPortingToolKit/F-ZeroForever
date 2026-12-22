@@ -24,7 +24,7 @@ MSU and installed-pack music default on; saved choices are respected and missing
 songs fall back to SNES music. Both editions retain the content importer,
 credits, profiles, multiplayer and optional lap voice callouts.
 
-Single-player: F7 opens save slots, R opens rewind, D/C are shoulder controls,
+Single-player: F7 opens save slots, F8 opens rewind, D/C are shoulder controls,
 Alt+Enter toggles fullscreen. Local Multiplayer defaults on; choose VS MODE for
 2..4 players. Multiplayer never pauses. Start opens its live race menu.
 

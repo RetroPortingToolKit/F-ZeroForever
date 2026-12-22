@@ -139,7 +139,7 @@ overrides in Mods are preserved. Imported music packs can be removed in
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |
 | Open save-state browser | **F7** | **Select + R** |
-| Open offline rewind | **R** | **Select + L** |
+| Open offline rewind | **F8** | **Select + L** |
 | Quick save / quick load | Assign in **Controls → Host Shortcuts** | Assign in **Controls → Host Shortcuts** |
 
 Bindings are customizable. For save slots, shaders, HD Mode 7, music, and configuration details, see the [player guide](docs/PLAYER_GUIDE.md).

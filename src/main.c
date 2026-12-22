@@ -60,8 +60,8 @@ static const char default_config[]=
   "[Sound]\nAudioFreq = 32040\nAudioChannels = 2\nAudioSamples = 512\nMsu1Enabled = 1\n"
   "[GamepadMap]\nGamepadDeadzone = 8192\n"
   "[Rewind]\nEnabled = 1\nDepth = 50\nInterval = 15\n"
-  "[KeyMap]\nRewind = R\nToggleRenderer = None\nSaveStateMenu = F7\n"
-  "Load = F1,F2,F3,F4,F5,F6,F11,F12,F9,F10\n";
+  "[KeyMap]\nKeyMapVersion = 2\nRewind = F8\nToggleRenderer = None\nSaveStateMenu = F7\n"
+  "Load = F1,F2,F3,F4\nSave = Shift+F1,Shift+F2,Shift+F3,Shift+F4\n";
 static FzeroLocalControls *controls;
 static FzeroVersusConfig local_config={0,{0,1,2,3},2};
 static FzeroViewport viewport;
@@ -539,7 +539,7 @@ int main(int argc,char **argv) {
     .build_version=SNESRECOMP_BUILD_VERSION,.game_info=FzeroGameInfo(),.num_players=4,
     .env_prefix="FZERO",.sram_path="saves/save.srm",.debug_port=4377,
     .present_hd=1,.run_ahead_unsupported=1,.frame_blend_unsupported=1,
-    .shader_supported=1,.msu1_supported=1,.state_menu_hotkeys=1,.rewind_settings=1,
+    .shader_supported=1,.msu1_supported=1,.rewind_settings=1,.old_rewind_key="R",
     .after_config=configure,.mods_provider=mods,.configure_launcher_settings=launcher,.launcher_closed=launcher_closed,
     .host_observation_enabled=FzeroHostObservationEnabled,.host_observation=FzeroHostObserve,
     .netplay_peer_timeout_ms=10000,

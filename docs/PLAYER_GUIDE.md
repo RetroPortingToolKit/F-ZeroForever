@@ -141,7 +141,7 @@ The Quick slot stays accessible when you return to the title or change courses.
 
 ### Rewind
 
-Press **R**, or hold **Select + L** on a gamepad, to open the rewind
+Press **F8**, or hold **Select + L** on a gamepad, to open the rewind
 filmstrip. It shows the recent past as a strip of frames:
 
 - **Left / Right** scrub back and forward. Hold a direction to keep scrubbing.
@@ -166,14 +166,14 @@ Both keys are rebindable in the launcher's **Controls** page, as
 executable and take effect the next time you start the game. The rewind
 switch, depth and interval are remembered in the same file.
 
-F-Zero's keyboard shoulder defaults are **D = L** and **C = R**. These and
-the rewind binding apply only to F-Zero; saved custom bindings remain respected.
+F-Zero's keyboard shoulder defaults are **D = L** and **C = R**. These apply
+only to F-Zero; saved custom bindings remain respected.
 **Ctrl+R** still resets the game.
 
-The numbered-slot keys - **F1**-**F12** to load a slot, **Shift + F1**-**F12**
-to save one - still work. **F7** is reserved for the save-state browser by
-default; its slot is available through that browser. **F8** is now a normal
-numbered-slot key. Rebinding the browser elsewhere frees F7 as well. A key
+**F1**-**F4** load slots 1-4 and **Shift + F1**-**F4** save them. No other slot
+has a key; the save-state browser (**F7**) loads and saves every slot, including
+states saved there with an older version. A `config.ini` from an older version
+that has **R** for rewind is changed to **F8** once; other keys stay. A key
 assigned to Quick Save or Quick Load takes priority over its old action.
 
 ### Where states are kept

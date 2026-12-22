@@ -85,7 +85,7 @@ snesrecomp_add_game(FZeroSNESRecomp TIER2
     LIBRARIES LibXml2::LibXml2 PNG::PNG ${GIF_LIBRARY}
     INCLUDE_DIRECTORIES "${RAPIDJSON_INCLUDE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/recomp-ui/src"
     DEFINITIONS RECOMP_DEFAULT_KEY_L=SDL_SCANCODE_D RECOMP_DEFAULT_KEY_R=SDL_SCANCODE_C
-        RECOMP_UI_DEFAULT_REWIND_KEY="R" RECOMP_UI_DEFAULT_RENDERER_KEY=""
+        RECOMP_UI_DEFAULT_RENDERER_KEY=""
     IDENTITY_SOURCES src/main.c src/fzero_capture.c src/fzero_netplay.c src/fzero_runtime.c src/fzero_host_diagnostics.c)
 target_compile_features(FZeroSNESRecomp PRIVATE cxx_std_20)
 snesrecomp_target_data_packs(FZeroSNESRecomp)
