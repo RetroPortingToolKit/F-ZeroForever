@@ -171,8 +171,8 @@ only to F-Zero; saved custom bindings remain respected.
 **Ctrl+R** still resets the game.
 
 **F1**-**F4** load slots 1-4 and **Shift + F1**-**F4** save them. No other slot
-has a key; the save-state browser (**F7**) loads and saves every slot, including
-states saved there with an older version. A `config.ini` from an older version
+has a key; the save-state browser (**F7**) loads and saves every slot. States
+saved with an older version of the game cannot be loaded. A `config.ini` from an older version
 that has **R** for rewind is changed to **F8** once; other keys stay. A key
 assigned to Quick Save or Quick Load takes priority over its old action.
 
