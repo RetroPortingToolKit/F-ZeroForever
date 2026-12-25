@@ -36,6 +36,16 @@ Open **Mods** for:
 
 When the Widescreen mod is on, its aspect setting wins over the normal Display aspect setting.
 
+### Controllers the launcher does not list
+
+Plain USB adapters, such as Arduino-based SNES pad adapters, need a layout line
+before they count as a gamepad. Save the line in a text file named
+`gamecontrollerdb.txt` beside `F-Zero Forever.exe` (on Linux, beside the
+AppImage) and start the program again. The launcher and the game both read it,
+also when the launcher is skipped. The file uses
+[SDL's mapping format](https://github.com/mdqinc/SDL_GameControllerDB); each
+line must end with its `platform:` field, for example `platform:Windows,`.
+
 ### Importing CRT-Geom or another shader
 
 In **Settings > Display**, use **Browse** beside Shader to select your own
