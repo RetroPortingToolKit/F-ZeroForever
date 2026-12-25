@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.0-alpha.10
+
+- Players 3 and 4 can steer again in local races. Their controllers had no effect in Alpha 8 and Alpha 9.
+- New option in Mods > High-resolution Mode 7 > Cornering: Smooth turns the track by the game's exact heading instead of in steps. It is off by default.
+- A `gamecontrollerdb.txt` file next to the game adds button mappings for USB adapters and controllers it does not recognize.
+- Updates the shared SNES engine and launcher.
+
 ## 2.2.0-alpha.9
 
 - Keep online races connected during course loading and temporary pauses.
