@@ -273,9 +273,10 @@ static const RtlGameInfo *select_game(void) {
   return FzeroNetplayRequested() || force_local ? FzeroLocalGameInfo():FzeroGameInfo();
 }
 static void ready(void) {
-  /* The cartridge's own menus read a standard pad. Native VS consumes all
-   * canonical host seats directly; attaching a tap here redirects auto-read
-   * to unused banks in cartridges that never select a multitap bank. */
+  /* The host delivers players 3 and 4 only through a multitap. On port 2 it
+   * leaves player 1's standard pad, which the cartridge's menus read, alone;
+   * on port 1 it would redirect auto-read to banks they never select. */
+  RtlSetMultitap(1,local_available && !FzeroNetplayRequested());
   FzeroVsMenuConfigure(local_available);
   if(force_local) {
     if(!FzeroLocalConfigure(local_config) || !FzeroLocalSelectSaveRoot())Die("Cannot start the selected local race");

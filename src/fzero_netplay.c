@@ -110,7 +110,7 @@ int FzeroNetplayReady(char *reason,size_t cap) {
   if(!native || !*native) {
     snprintf(reason,cap,"The game is not ready to start a match yet.");return 0;
   }
-  if(configuration.slot_count>2)RtlSetMultitap(1,1);
+  RtlSetMultitap(1,configuration.slot_count>2);
   FzeroOnlineBeginPlayers(aspect,(unsigned)configuration.local_slot,(unsigned)configuration.slot_count);
   /* Rollback takes a full state digest before the title screen. Initialize
    * the same versus state used by the course loader before that first save. */
