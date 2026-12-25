@@ -232,6 +232,7 @@ static int feature_get(void *ctx, int index, RecompLauncherCModFeature *out) {
   }
   if (index == 3) {
     if(!SnesHdModFeature(video->hd_mode7,out))return 0;
+    out->option_count=3;
     if(video->hd_mode7 && hd_known && video->hd_scale==hd_requested &&
         video->hd_supersample==hd_samples) {
       if(!hd_effective)COPY(out->status,"Last race: native rendering");
@@ -321,6 +322,12 @@ static int option_get(void *ctx, const char *package, const char *feature, int i
   if (!identity(package, feature)) return FzeroTrackModsProvider()->feature_option_get ? FzeroTrackModsProvider()->feature_option_get(ctx, package, feature, index, out) : 0;
   (void)ctx;
   int kind = identity(package, feature);
+  if(kind==4 && index==2 && out) {
+    memset(out,0,sizeof(*out));COPY(out->id,"cornering");COPY(out->label,"Cornering");
+    COPY(out->description,"The game turns the track in whole steps, so steady corners swing unevenly. Smooth turns it by the exact heading the game already keeps. Steering and speed stay the same.");
+    out->type=RECOMP_MOD_OPTION_CHOICE;out->step=1;out->choice_count=2;
+    COPY(out->default_value,"original");COPY(out->value,video->hd_smooth_turn?"smooth":"original");return 1;
+  }
   if(kind==4) {
     if(!SnesHdModOption(video->hd_scale,video->hd_supersample,index,out))return 0;
     out->type=RECOMP_MOD_OPTION_CHOICE;
@@ -381,6 +388,10 @@ static int choice_get(void *ctx, const char *package, const char *feature,
   if(identity(package,feature)==4) {
     if(!strcmp(option,"scale"))return hd_choice(video->hd_scale,hd_details,3,index,out);
     if(!strcmp(option,"supersample"))return hd_choice(video->hd_supersample,hd_smoothing,2,index,out);
+    if(!strcmp(option,"cornering") && index<2) {
+      memset(out,0,sizeof(*out));COPY(out->value,index?"smooth":"original");
+      COPY(out->label,index?"Smooth":"Original steps");return 1;
+    }
     return 0;
   }
   if (identity(package,feature) == TITLE_KIND && !strcmp(option,"screen")) {
@@ -488,6 +499,9 @@ static int set_option(void *ctx, const char *package, const char *feature,
 
   } else if (identity(package, feature) == 4 && !strcmp(option,"supersample")) {
     return SnesHdParseSampling(value,&video->hd_supersample);
+  } else if (identity(package, feature) == 4 && !strcmp(option,"cornering")) {
+    if(strcmp(value,"original") && strcmp(value,"smooth"))return 0;
+    video->hd_smooth_turn=!strcmp(value,"smooth");return 1;
   } else if (identity(package, feature) == 4 && !strcmp(option, "scale")) {
     if (FzeroParseHdScale(value, &video->hd_scale)) { error_text[0] = 0; return 1; }
     COPY(error_text, "HD Mode 7 resolution must be a whole number from 1 to 64.");

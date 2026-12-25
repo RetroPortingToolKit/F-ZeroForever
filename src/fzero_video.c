@@ -147,6 +147,9 @@ bool FzeroVideoLoad(FzeroVideoSettings *s, const char *path) {
       else valid = false;
     } else if (!strcmp(key,"Mode7Supersample")) {
       if(!SnesHdParseSampling(value,&s->hd_supersample))valid=false;
+    } else if (!strcmp(key,"Mode7SmoothTurn")) {
+      if (!strcmp(value,"0") || !strcmp(value,"1")) s->hd_smooth_turn=value[0]=='1';
+      else valid=false;
     } else if (!strcmp(key, "Mode7Scale")) {
       if (!FzeroParseHdScale(value, &s->hd_scale)) valid = false;
     } else if (!strcmp(key,"LocalPlayers")) {
@@ -237,6 +240,7 @@ bool FzeroVideoWriteSettings(const FzeroVideoSettings *s, FILE *f) {
                     s->gameplay.tuning, s->gameplay.boost, s->gameplay.exhaust,
                     s->gameplay.vehicle_packs ? 7u : 0u,s->gameplay.stock_rebalance ? 15u : 0u,
                     s->hd_mode7, s->hd_scale >= FZERO_HD_SCALE_MIN && s->hd_scale <= FZERO_GPU_HD_SCALE_MAX ? s->hd_scale : (unsigned)kSnesHdDefaultScale, s->hd_supersample>=1 && s->hd_supersample<=4?s->hd_supersample:1, s->diagnostics) > 0;
+  if (fprintf(f, "Mode7SmoothTurn=%d\n", s->hd_smooth_turn) < 0) ok = false;
   if (fprintf(f, "AlwaysShowRecords=%d\n", s->gameplay.always_records) < 0) ok = false;
   if (fprintf(f, "PracticeGhosts=%d\n", s->gameplay.practice_ghosts) < 0) ok = false;
   if (fprintf(f, "CrashReplay=%d\n", s->crash_replay) < 0) ok = false;

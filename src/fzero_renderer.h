@@ -48,6 +48,14 @@ void FzeroRendererReset(void);
 void FzeroRendererPractice(const FzeroShip *ghost, bool save_prompt);
 bool FzeroRendererSetSupersample(unsigned samples);
 unsigned FzeroRendererSupersample(void);
+/* Turn the race camera by the game's own fractional heading instead of its
+ * whole 1/192-turn table steps. Presentation only; off by default. */
+void FzeroRendererSetSmoothTurn(bool on);
+/* Where an object at a native screen position moves to under that camera, for
+ * callers that draw their own racers. False, with zero offsets, when off. */
+bool FzeroRenderViewTurnShift(const FzeroRenderView *view, bool previous,
+                              int x, int y, double *dx, double *dy);
+bool FzeroRendererTurnShift(int x, int y, double *dx, double *dy);
 /* Join rendering workers on host shutdown. Reset/state loads reuse the pool. */
 void FzeroRendererShutdown(void);
 unsigned FzeroRendererWorkerCount(void);

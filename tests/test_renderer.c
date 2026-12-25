@@ -1079,6 +1079,77 @@ static void test_sharp_track_sampling(void) {
   CHECK(!memcmp(before,ram,sizeof(ram)));
 }
 
+/* One race frame at an exact heading, as $980E publishes it: the row tables
+ * see only the whole step, $0BD0 keeps the fraction. */
+static double turn_row_scale(unsigned y) { return 60000.0/(y-20); }
+static void turn_publish(unsigned frame, unsigned facing) {
+  unsigned step=facing>>8,inverse=step?192-step:0;
+  double angle=inverse*(6.283185307179586/192);
+  word(0xbd0,facing);ram[0xac]=(uint8_t)inverse;
+  FzeroRendererBeginFrame(ram,frame);
+  for (unsigned y=1;y<=224;++y) {
+    p.bgmode=y<48?1:7;
+    double scale=y<48?0:turn_row_scale(y);
+    p.m7matrix[0]=p.m7matrix[3]=(int16_t)lrint(scale*cos(angle));
+    p.m7matrix[1]=(int16_t)lrint(scale*sin(angle));p.m7matrix[2]=(int16_t)-p.m7matrix[1];
+    FzeroRendererCaptureLine(&p,y);
+  }
+  FzeroRendererEndFrame(&p,stock);
+}
+static double turn_heading(double alpha) {
+  FzeroViewport v={342,43,16.0/9.0,true};
+  SnesHdFrame *f=FzeroRendererPrepareHd(guarded+1,v,alpha);SnesHdView view;
+  CHECK(f && SnesHdFrameSeal(f) && SnesHdFrameView(f,&view));
+  const double *m=view.lines[99].matrix;
+  CHECK(fabs(m[0]-m[3])<1e-9 && fabs(m[1]+m[2])<1e-9);
+  double heading=atan2(m[1],m[0])*(192/6.283185307179586);
+  SnesHdFrameDestroy(f);return heading;
+}
+static void test_smooth_turn(void) {
+  static uint32_t plain[342*224],again[342*224];
+  FzeroViewport v={342,43,16.0/9.0,true};
+  setup();ram[0x55]=3;p.m7matrix[4]=128;p.m7matrix[5]=176;
+  /* The corner measured on Big Blue: 1.2 steps a frame. */
+  for (unsigned smooth=0;smooth<2;++smooth) {
+    FzeroRendererSetSmoothTurn(smooth!=0);
+    FzeroRendererReset();
+    double last=0,low=1e9,high=0;
+    for (unsigned n=0;n<30;++n) {
+      unsigned facing=0x3134+n*0x134;
+      turn_publish(100+n,facing);
+      double now=turn_heading(1),turned=remainder(last-now,192);
+      if (n) {
+        if (turned<low) low=turned;
+        if (turned>high) high=turned;
+        double half=remainder(last-turn_heading(.5),192);
+        if (smooth) CHECK(fabs(half-turned/2)<.05);
+      }
+      if (smooth) CHECK(fabs(remainder(now+facing/256.0,192))<.05);
+      last=now;
+    }
+    if (smooth) CHECK(high-low<.1 && fabs(low-0x134/256.0)<.05);
+    else CHECK(low<1.1 && high>1.9);
+  }
+  /* An opponent stays on its spot of road, one position for both cameras. */
+  unsigned facing=0x31c0;double part=(facing&255)/256.0*(6.283185307179586/192);
+  turn_publish(200,facing);
+  for (int y=60;y<=170;y+=22) for (int x=-20;x<=276;x+=74) {
+    double dx,dy;const FzeroRenderView *none=NULL;
+    CHECK(!FzeroRenderViewTurnShift(none,false,x,y,&dx,&dy) && !dx && !dy);
+    CHECK(FzeroRendererTurnShift(x,y,&dx,&dy));
+    double from=turn_row_scale((unsigned)y),to=60000.0/(y+dy-20);
+    double across=(x-128)*from,ahead=(y-176)*from;
+    CHECK(fabs((x+dx-128)*to-(across*cos(part)+ahead*sin(part)))<to*.6);
+    CHECK(fabs((y+dy-176)*to-(ahead*cos(part)-across*sin(part)))<to*.6);
+  }
+  /* Outside ordinary racing the camera is not the heading: leave it alone. */
+  memcpy(before,ram,sizeof(ram));
+  ram[0xac]^=8;publish(300);CHECK(FzeroRendererDraw(plain,v,1));
+  FzeroRendererSetSmoothTurn(false);
+  CHECK(FzeroRendererDraw(again,v,1) && !memcmp(plain,again,sizeof(plain)));
+  ram[0xac]^=8;CHECK(!memcmp(ram,before,sizeof(ram)));
+}
+
 int main(void) {
   FzeroVideoSettings s; FzeroVideoStock(&s); /* tests build an explicit viewport, not the shipped defaults */ s.enhanced = true; s.aspect = FZERO_ASPECT_32_9;
   FzeroViewport v = FzeroCalculateViewport(&s, 5120, 1440);
@@ -1123,6 +1194,7 @@ int main(void) {
   CHECK(out[100*v.width + v.extra + 100] == 0x00ff00);
   CHECK(out[100*v.width + 100] == 0);
   FzeroRendererReset(); CHECK(!FzeroRendererDraw(out, v, 0));
+  test_smooth_turn();
   test_panorama();
   test_hud_transition();
   test_adaptive_scenes();

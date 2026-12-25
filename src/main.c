@@ -324,6 +324,7 @@ static void prepare(int dw,int dh,int *w,int *h) {
   gpu=g_video.hd_mode7 && g_config.output_method==kOutputMethod_OpenGL;
 #endif
   FzeroRendererSetSupersample(g_video.hd_supersample);
+  FzeroRendererSetSmoothTurn(g_video.hd_mode7 && g_video.hd_smooth_turn);
   FzeroSetGpuHd(gpu);
   unsigned scale=g_video.hd_mode7?g_video.hd_scale:1;
   if(scale>FZERO_HD_SCALE_MAX)scale=FZERO_HD_SCALE_MAX;

@@ -181,25 +181,32 @@ static void overlay(FzeroVersusVideo *v,uint32_t *p,FzeroViewport viewport,unsig
     unsigned opacity=v->opacity[i];
     if(!ship->visible || !opacity)continue;
     if(!npc && i>=s->config.player_count)continue;
+    /* A pane's own car is fixed on screen until it coasts past the finish. */
+    const bool turns=i!=pane || s->racers[i].status==FZERO_VS_FINISHED;
+    double dx=0,dy=0,old_dx=0,old_dy=0;
+    if(turns)FzeroRenderViewTurnShift(v->views[pane],false,ship->ground_x,ship->ground_y,&dx,&dy);
+    const int ground_x=ship->ground_x+(int)round(dx),ground_y=ship->ground_y+(int)round(dy);
     if(!npc && s->racers[i].status==FZERO_VS_DNF) {
       uint64_t age=s->race_tick-s->racers[i].finish_tick;
       if(s->phase==FZERO_VS_RESULTS)age+=v->result_ticks;
-      FzeroUiExplosion(ui,canvas,ship->ground_x+viewport.extra,ship->y+48,ship->size,(unsigned)(age>255?255:age));
+      FzeroUiExplosion(ui,canvas,ground_x+viewport.extra,ship->y+(int)round(dy)+48,ship->size,(unsigned)(age>255?255:age));
       continue;
     }
     int x=ship->x,y=ship->y;
     if(v->interpolate && old->visible && old->layout==ship->layout && old->graphic==ship->graphic &&
        abs(old->x-x)<64 && abs(old->y-y)<32) {
-      x=(int)round(old->x+alpha*(x-old->x));y=(int)round(old->y+alpha*(y-old->y));
-    }
+      if(turns)FzeroRenderViewTurnShift(v->views[pane],true,old->ground_x,old->ground_y,&old_dx,&old_dy);
+      double from_x=old->x+old_dx,from_y=old->y+old_dy;
+      x=(int)round(from_x+alpha*(x+dx-from_x));y=(int)round(from_y+alpha*(y+dy-from_y));
+    } else {x+=(int)round(dx);y+=(int)round(dy);}
     /* Native human body/exhaust in its own view; the other racer uses the
      * native opponent projection. Presentation never advances actor state. */
     int rx=16-(int)ship->size*2,ry=4-(int)ship->size/2;
     if(rx<2)rx=2;if(ry<1)ry=1;
-    if(ship->ground_y>=0 && ship->ground_y<224)
+    if(ground_y>=0 && ground_y<224)
       for(int dy=-ry;dy<=ry;++dy)for(int dx=-rx;dx<=rx;++dx)
         if(dx*dx*ry*ry+dy*dy*rx*rx<=rx*rx*ry*ry)
-          fade_rect(p,viewport,scale,ship->ground_x+viewport.extra+dx,ship->ground_y-2+dy,1,1,0xff101018,opacity*160/255,premultiplied);
+          fade_rect(p,viewport,scale,ground_x+viewport.extra+dx,ground_y-2+dy,1,1,0xff101018,opacity*160/255,premultiplied);
     for(int sy=0;sy<64;++sy)for(int sx=0;sx<64;++sx) {
       uint32_t pixel=ship->pixels[sy*64+sx];if(!pixel)continue;
       int dx=x+sx+viewport.extra,dy=y+sy;
@@ -212,18 +219,18 @@ static void overlay(FzeroVersusVideo *v,uint32_t *p,FzeroViewport viewport,unsig
     }
     if(npc)continue;
     if(i==pane && s->racers[i].status==FZERO_VS_ACTIVE)
-      FzeroUiExhaust(ui,canvas,ship->ground_x+viewport.extra,y+48,&s->racers[i].actor);
+      FzeroUiExhaust(ui,canvas,ground_x+viewport.extra,y+48,&s->racers[i].actor);
     if(s->racers[i].status!=FZERO_VS_FINISHED && s->racers[i].actor.speed>=0x400 && !(s->racers[i].actor.state&0x80))
-      FzeroUiSpark(ui,canvas,ship->ground_x+viewport.extra,y+48,ship->size,s->racers[i].actor.animation_transition);
-    if(s->racers[i].status!=FZERO_VS_FINISHED)FzeroUiContact(ui,canvas,ship->ground_x+viewport.extra,y+48,ship->size,s->racers[i].actor.effect_timer);
+      FzeroUiSpark(ui,canvas,ground_x+viewport.extra,y+48,ship->size,s->racers[i].actor.animation_transition);
+    if(s->racers[i].status!=FZERO_VS_FINISHED)FzeroUiContact(ui,canvas,ground_x+viewport.extra,y+48,ship->size,s->racers[i].actor.effect_timer);
     /* Far-car labels must not paint across the native timer/power HUD. */
     if(opacity==255 && y+2>=64) {
-      FzeroUiPlayerTag(ui,canvas,ship->ground_x+viewport.extra-8,y+2,i,ink[i]);
+      FzeroUiPlayerTag(ui,canvas,ground_x+viewport.extra-8,y+2,i,ink[i]);
     }
     else if(opacity<255 && y+2>=64) {
       uint32_t label[16*16]={0};FzeroUiPlayerTag(ui,(FzeroUiCanvas){label,16,16,1},0,0,i,ink[i]);
       for(unsigned ly=0;ly<16;++ly)for(unsigned lx=0;lx<16;++lx)if(label[ly*16+lx])
-        fade_rect(p,viewport,scale,ship->ground_x+viewport.extra-8+(int)lx,y+2+(int)ly,1,1,label[ly*16+lx],opacity,premultiplied);
+        fade_rect(p,viewport,scale,ground_x+viewport.extra-8+(int)lx,y+2+(int)ly,1,1,label[ly*16+lx],opacity,premultiplied);
     }
   }
   if(r->status==FZERO_VS_ACTIVE)FzeroUiPit(ui,canvas,viewport.extra,&r->actor);
