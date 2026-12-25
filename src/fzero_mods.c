@@ -12,7 +12,7 @@
 static FzeroVideoSettings *video;
 static const char *config_path;
 static bool has_bundled_music;
-static char error_text[128];
+static char error_text[512];
 static unsigned hd_requested, hd_samples, hd_effective;
 static bool hd_known;
 void FzeroModsNoteHdScale(unsigned requested, unsigned samples, unsigned effective) {

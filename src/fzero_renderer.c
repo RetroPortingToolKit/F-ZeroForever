@@ -2,6 +2,7 @@
 #include "fzero_mode7.h"
 #include "render_workers.h"
 #include "snes/mode7_hd.h"
+#include "snes/ppu_brightness.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -765,8 +766,7 @@ static uint32_t colour(const Ppu *p, const uint16_t *palette, uint16_t main,
       if (half) c /= 2;
       if (c > 31) c = 31;
     }
-    c = ((c << 3) | (c >> 2)) * (p->inidisp & 15) / 15;
-    result |= (uint32_t)c << (16 - component * 8);
+    result |= (uint32_t)ppu_brightness_level((unsigned)c, p->inidisp & 15) << (16 - component * 8);
   }
   return result;
 }

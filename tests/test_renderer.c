@@ -1,4 +1,5 @@
 #include "fzero_renderer.h"
+#include "snes/ppu_brightness.h"
 #include "render_workers.h"
 #include <math.h>
 #include <stdio.h>
@@ -396,9 +397,9 @@ static void test_results_fade(void) {
         CHECK(FzeroRendererDraw(guarded + 1, v, 0.5));
         for (int i = 0; i < v.width * 224; ++i) {
           unsigned c = results[i];
-          unsigned expected = (((c >> 16) * brightness / 15) << 16) |
-              ((((c >> 8) & 255) * brightness / 15) << 8) |
-              ((c & 255) * brightness / 15);
+          unsigned expected = ((unsigned)ppu_brightness_level((c >> 19) & 31, brightness) << 16) |
+              ((unsigned)ppu_brightness_level((c >> 11) & 31, brightness) << 8) |
+              ppu_brightness_level((c >> 3) & 31, brightness);
           CHECK(guarded[1 + i] == expected);
         }
       }
