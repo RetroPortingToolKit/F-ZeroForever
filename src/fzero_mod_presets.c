@@ -155,6 +155,7 @@ static bool video_matches(const FzeroVideoSettings *a, const FzeroVideoSettings 
          a->fps_readout == b->fps_readout && a->bs_deluxe == b->bs_deluxe &&
          a->bs_tracks == b->bs_tracks && a->hd_mode7 == b->hd_mode7 &&
          a->hd_scale == b->hd_scale && a->hd_supersample == b->hd_supersample &&
+         a->hd_smooth_turn == b->hd_smooth_turn &&
          a->diagnostics == b->diagnostics && a->crash_replay == b->crash_replay &&
          a->local_players == b->local_players && a->local_two_player == b->local_two_player &&
          a->lap_callouts == b->lap_callouts && a->lap_boost_second_lap_only == b->lap_boost_second_lap_only &&

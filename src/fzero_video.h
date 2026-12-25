@@ -31,6 +31,7 @@ typedef struct FzeroVideoSettings {
   FzeroGameplaySettings gameplay; /* Author's rules are all opt-in. */
   bool hd_mode7; /* Shared GPU enhancement, default on. */
   unsigned hd_scale, hd_supersample; /* Integer 1..64; retained while disabled. */
+  bool hd_smooth_turn; /* Turn the HD race camera by the fractional heading; opt-in. */
   bool diagnostics; /* Opt-in local performance reports; off by default. */
   bool crash_replay; /* Automatic local crash/replay capture; defaults on. */
   unsigned local_players; /* Saved default count for offline VS: 2..4. */

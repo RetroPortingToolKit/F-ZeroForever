@@ -14,6 +14,12 @@ typedef struct FzeroMode7Line {
 
 FzeroMode7Line FzeroMode7Transform(const int16_t matrix[8], uint8_t control,
                                    unsigned scanline);
+/* The same scanline seen from a camera turned by a further `radians` about the
+ * rotation centre, which the guest's integer matrix cannot express. Zero is
+ * exactly FzeroMode7Transform. */
+FzeroMode7Line FzeroMode7TransformTurned(const int16_t matrix[8], uint8_t control,
+                                         unsigned scanline, double radians);
+void FzeroMode7TurnMatrix(double matrix[4], double radians);
 /* Unwrapped texture coordinates for one sample. The Mode 7 map repeats every
  * 1024 units, so only the raw value carries the sample's offset from this
  * scanline's rotation centre; the wrapped coordinate alone is ambiguous.

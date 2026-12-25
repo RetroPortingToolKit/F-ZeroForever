@@ -6,7 +6,8 @@
 static FzeroVersus *race;
 FzeroVersus *FzeroLocalSession(void) {return race;}
 const FzeroNativeUi *FzeroLocalUi(void) {return NULL;}
-FzeroVersusConfig FzeroLocalConfig(void) {return FzeroVersusCompleted(race)->config;}
+static FzeroVersusConfig loaded={0,{0,1},2};
+FzeroVersusConfig FzeroLocalConfig(void) {return race?FzeroVersusCompleted(race)->config:loaded;}
 void FzeroLocalResetViews(void) {}
 static bool imported_fixture;
 unsigned FzeroLocalCupCount(void) {return imported_fixture?4:3;}
@@ -45,5 +46,10 @@ int main(void) {
   poll(c,1,2,3);FzeroLocalControlsInputs(c,inputs);CHECK(inputs[0]==0 && inputs[1]==2);
   poll(c,0,0,3);poll(c,1,2,3);FzeroLocalControlsInputs(c,inputs);CHECK(inputs[0]==1 && inputs[1]==2);
   FzeroLocalControlsLoaded(c);poll(c,1,2,3);FzeroLocalControlsInputs(c,inputs);CHECK(!inputs[0] && !inputs[1]);
+  /* Seats three and four reach the race like the first two. */
+  loaded=(FzeroVersusConfig){0,{0,1,2,3},4};FzeroLocalControlsLoaded(c);
+  const uint16_t idle[FZERO_MAX_PLAYERS]={0},four[FZERO_MAX_PLAYERS]={1,2,4,8};
+  FzeroLocalControlsUpdatePads(c,idle,15);FzeroLocalControlsUpdatePads(c,four,15);FzeroLocalControlsInputs(c,inputs);
+  CHECK(inputs[0]==1 && inputs[1]==2 && inputs[2]==4 && inputs[3]==8);
   FzeroLocalControlsDestroy(c);puts("canonical local seats, menu, disconnect and load release checked");return 0;
 }

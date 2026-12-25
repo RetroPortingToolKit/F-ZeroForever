@@ -53,7 +53,8 @@ static void usage(void) {
   fputs("usage: FZeroRenderCapture capture.bin aspect output.ppm\n"
         "       FZeroRenderCapture --sequence[=alpha] aspect output-directory capture.bin...\n"
         "       Set FZERO_HD_SCALE to an integer from 2 to 10 to render HD Mode 7.\n"
-        "       Set FZERO_HD_SUPERSAMPLE from 1 to 4 for samples per axis.\n",
+        "       Set FZERO_HD_SUPERSAMPLE from 1 to 4 for samples per axis.\n"
+        "       Set FZERO_SMOOTH_TURN=1 for the fractional-heading camera.\n",
         stderr);
 }
 
@@ -71,6 +72,8 @@ int main(int argc, char **argv) {
     g_supersample = (unsigned)value;
   }
   if (!FzeroRendererSetSupersample(g_supersample)) return 2;
+  const char *turn = getenv("FZERO_SMOOTH_TURN");
+  FzeroRendererSetSmoothTurn(turn && *turn && *turn != '0');
   pixel_capacity = (size_t)FZERO_MAX_WIDTH * 224 * g_scale * g_scale;
   pixels = calloc(pixel_capacity, sizeof(*pixels));
   if (!pixels) { fputs("Unable to allocate capture frame\n", stderr); return 3; }

@@ -25,6 +25,30 @@ FzeroMode7Line FzeroMode7Transform(const int16_t m[8], uint8_t control,
   return (FzeroMode7Line){ox, oy, dx, dy, control};
 }
 
+void FzeroMode7TurnMatrix(double m[4], double radians) {
+  if (!radians) return;
+  double c = cos(radians), s = sin(radians), a = m[0], b = m[1], d = m[2], e = m[3];
+  m[0] = a * c + b * s; m[1] = b * c - a * s;
+  m[2] = d * c + e * s; m[3] = e * c - d * s;
+}
+FzeroMode7Line FzeroMode7TransformTurned(const int16_t m[8], uint8_t control,
+                                         unsigned scanline, double radians) {
+  if (!radians) return FzeroMode7Transform(m, control, scanline);
+  double t[4] = {m[0], m[1], m[2], m[3]};
+  FzeroMode7TurnMatrix(t, radians);
+  int cx = sign13(m[4]), cy = sign13(m[5]);
+  int h = clip10(sign13(m[6]) - cx), v = clip10(sign13(m[7]) - cy);
+  int y = control & 2 ? 255 - (int)scanline : (int)scanline;
+  double ox = t[0] * h + t[1] * (y + v) + cx * 256.0;
+  double oy = t[2] * h + t[3] * (y + v) + cy * 256.0;
+  double dx = t[0], dy = t[2];
+  if (control & 1) {
+    ox += dx * 255; oy += dy * 255;
+    dx = -dx; dy = -dy;
+  }
+  return (FzeroMode7Line){ox, oy, dx, dy, control};
+}
+
 uint8_t FzeroMode7Sample(const FzeroMode7Line *line,
                          const uint16_t vram[0x8000], double x) {
   return FzeroMode7Fetch(line, vram, FzeroMode7Locate(line, x), -1);

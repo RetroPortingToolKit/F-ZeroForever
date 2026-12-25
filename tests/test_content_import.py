@@ -85,7 +85,7 @@ class ImportTests(unittest.TestCase):
 
     def test_patch_pair_is_routed_to_converter(self):
         result = self.run_import(self.archive([('hack.ips', 'PATCHEOF'), ('hack.bps', 'BPS1')]))
-        self.assertIn('conversion tools', result.stderr)
+        self.assertIn('Content preparation is missing', result.stderr)
 
     def test_rom_zip_is_routed_to_converter(self):
         for ext in ('SFC', 'SMC', 'ROM', 'FIG'):
@@ -93,7 +93,7 @@ class ImportTests(unittest.TestCase):
                 result = self.run_import(self.archive([(f'download/hack.{ext}', bytes(512)),
                                                        ('download/tool.exe', 'not executed'),
                                                        ('download/notes.pdf', 'documentation')]))
-                self.assertIn('conversion tools', result.stderr)
+                self.assertIn('Content preparation is missing', result.stderr)
 
     def test_music_only_zip_checks_recordings(self):
         result = self.run_import(self.archive([('hack-1.pcm', b'MSU1')]))

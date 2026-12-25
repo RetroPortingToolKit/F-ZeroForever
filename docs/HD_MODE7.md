@@ -10,12 +10,19 @@ In **Mods → High-resolution Mode 7**:
   more finely; a small window may hide the difference.
 - **Edge smoothing:** **Off** or **2 samples per axis**. The latter averages
   four samples per road pixel to reduce jagged edges, at additional cost.
+- **Cornering:** **Original steps** or **Smooth**. The game keeps the heading to
+  1/256 of a step but turns the track in whole steps of 1/192 turn. A steady
+  corner of 1.2 steps a frame therefore reaches the screen as 1, 1, 1, 1, 2, and
+  distant track edges wobble whatever the detail or smoothing. **Smooth** turns
+  the picture by the exact heading and moves other cars with the road. Steering,
+  speed, records, replays and online play do not change.
 
 Window scale changes the size of the displayed picture. Display filtering and
 shader presets affect the composed picture, including native artwork. These
 settings and presentation FPS remain separate from Mode 7 detail.
 
-Fresh installations use adaptive **Fit to screen**, 4x detail, smoothing off
+Fresh installations use adaptive **Fit to screen**, 4x detail, smoothing off,
+original cornering
 and automatic presentation FPS. Updates preserve explicit saved settings,
 including older custom detail and smoothing values. Such values appear as
 **Current custom (…)** until the player chooses a preset.
@@ -26,6 +33,7 @@ The corresponding `fzero-video.ini` settings are:
 Mode7Enabled=1
 Mode7Scale=4
 Mode7Supersample=1
+Mode7SmoothTurn=0
 ```
 
 Single-player and local 2P/3P/4P use the shared GPU renderer. The portable

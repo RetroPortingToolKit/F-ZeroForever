@@ -2,6 +2,7 @@
 #include "fzero_mode7.h"
 #include "render_workers.h"
 #include "snes/mode7_hd.h"
+#include "snes/ppu_brightness.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -50,6 +51,57 @@ bool FzeroRendererSetSupersample(unsigned samples) {
 }
 unsigned FzeroRendererSupersample(void) { return supersample; }
 static void race_color_math(Ppu *p);
+
+/* $0BD0 is the player's heading in 1/192 turns with eight fractional bits.
+ * $980E keeps only the whole step for the camera ($AC = 192 - step), so a
+ * steady turn of 1.2 steps a frame reaches the screen as 1,1,1,1,2: every
+ * fifth frame the whole view swings twice as far. The skyline scroll keeps
+ * two of the fractional bits and does not. */
+static bool smooth_turn;
+void FzeroRendererSetSmoothTurn(bool on) { smooth_turn=on; }
+static double turn_fraction(const FzeroSourceFrame *f) {
+  if (!smooth_turn || !f->valid) return 0;
+  unsigned step=f->ram[0xbd1];
+  if (step>=192 || f->ram[0xac]!=(step?192-step:0)) return 0;
+  return f->ram[0xbd0]/256.0*(6.283185307179586/192);
+}
+/* Move one screen position from the whole-step camera to the turned one. Both
+ * see the same ground point: undo the row's scale, turn about the player at
+ * (128,176), then find the row whose depth matches. */
+static void turn_shift(const FzeroSourceFrame *f, int x, int y, double *dx, double *dy) {
+  *dx=*dy=0;
+  double radians=turn_fraction(f);
+  if (!radians || y<48 || y>223) return;
+  double scale[224];
+  for (unsigned i=47;i<224;++i) {
+    Ppu p;memcpy(&p,f->lines[i].registers,PPU_SAVESTATE_REGS_SIZE);
+    if ((p.bgmode&7)!=7) return;
+    scale[i]=hypot(p.m7matrix[0],p.m7matrix[1]);
+    if (scale[i]<1) return;
+  }
+  double across=(x-128)*scale[y-1],ahead=(y-176)*scale[y-1];
+  double c=cos(radians),s=sin(radians);
+  double turned=across*c+ahead*s,depth=ahead*c-across*s;
+  for (int row=48;row<223;++row) {
+    double a=(row-176)*scale[row-1],b=(row-175)*scale[row];
+    if (depth<a || depth>=b) continue;
+    double t=(depth-a)/(b-a);
+    *dx=turned/(scale[row-1]+t*(scale[row]-scale[row-1]))+128-x;
+    *dy=row+t-y;
+    return;
+  }
+}
+bool FzeroRenderViewTurnShift(const FzeroRenderView *view, bool previous,
+                              int x, int y, double *dx, double *dy) {
+  *dx=*dy=0;
+  if (!view) return false;
+  const FzeroSourceFrame *f=&view->frames[view->current^(unsigned)previous];
+  if (!turn_fraction(f)) return false;
+  turn_shift(f,x,y,dx,dy);return true;
+}
+bool FzeroRendererTurnShift(int x, int y, double *dx, double *dy) {
+  return FzeroRenderViewTurnShift(&single_player,false,x,y,dx,dy);
+}
 
 static void prepare_workers(FzeroRenderView *view) {
   if (view->workers_attempted) return;
@@ -203,6 +255,7 @@ bool FzeroRenderViewCaptureRace(FzeroRenderView *view, const FzeroRenderView *as
   f->frame = frame;
   f->ram[0x54] = 2; f->ram[0x55] = 3; f->ram[0x56] = 0; f->ram[0x81] = 1;
   f->ram[0xac] = camera->inverse_angle;
+  f->ram[0xbd0] = (uint8_t)actor->facing; f->ram[0xbd1] = actor->facing >> 8;
   f->ram[0xb70] = actor->x; f->ram[0xb71] = actor->x >> 8;
   f->ram[0xb90] = actor->y; f->ram[0xb91] = actor->y >> 8;
   uint16_t palette_indices[256],palette_map[256];
@@ -548,8 +601,32 @@ static int object_x(const FzeroSourceFrame *f, int raw_x, FzeroViewport viewport
   return raw_x >= 256 ? raw_x - 512 : raw_x;
 }
 
+/* Screen offsets of the five opponents under the smooth camera, and the rival
+ * tag ($1CE/$1CF in slots 52..55) that follows the nearest of them. */
+typedef struct FzeroTurnShifts { bool on; double x[6], y[6]; } FzeroTurnShifts;
+static FzeroTurnShifts turn_shifts(const FzeroSourceFrame *f) {
+  FzeroTurnShifts r={0};
+  if (!f || !turn_fraction(f)) return r;
+  r.on=true;
+  for (unsigned car=1;car<6;++car)
+    if ((f->ram[0xb00+car*2]&0x88)==0x88)
+      turn_shift(f,read_i16(f->ram+0xc50+car*2),read_i16(f->ram+0xc60+car*2),&r.x[car],&r.y[car]);
+  return r;
+}
+static int tag_owner(const FzeroSourceFrame *f, int slot, unsigned attr, int x, int y) {
+  if (slot<52 || slot>=56 || (attr&0x1fe)!=0x1ce) return -1;
+  int best=-1,distance=24;
+  for (int car=1;car<6;++car) {
+    if ((f->ram[0xb00+car*2]&0x88)!=0x88) continue;
+    int across=abs(read_i16(f->ram+0xc50+car*2)-x),above=read_i16(f->ram+0xc60+car*2)-y;
+    if (across<distance && above>=0 && above<64) {best=car;distance=across;}
+  }
+  return best;
+}
+
 static void sprites(const Ppu *p, const FzeroSourceFrame *frame,
                     const FzeroSourceFrame *previous, double alpha,
+                    const FzeroTurnShifts *turn, const FzeroTurnShifts *old_turn,
                     int y, FzeroViewport viewport, bool race_hud, bool results,
                     uint16_t *pixels) {
   const FzeroRasterLine *line = &frame->lines[y];
@@ -585,6 +662,10 @@ static void sprites(const Ppu *p, const FzeroSourceFrame *frame,
     if (viewport.enhanced && slot >= 68 && slot < 116 && owner > 0 &&
         (slot - 68) % 8 >= frame->ram[0x11d0 + owner * 2]) continue;
     int x = object_x(frame, raw_x, viewport, owner);
+    int follows = turn->on || old_turn->on ? owner > 0 ? owner :
+        race_hud ? tag_owner(frame, slot, attr, x, sprite_y) : -1 : -1;
+    double shift_x = follows > 0 ? turn->x[follows] : 0, shift_y = follows > 0 ? turn->y[follows] : 0;
+    bool blended = false;
     /* Match a live car and the same tile reservation before interpolating.
      * HUD values, births/deaths, reused slots and sprite animation changes
      * remain discrete. Guest positions are never written by this pass. */
@@ -604,10 +685,16 @@ static void sprites(const Ppu *p, const FzeroSourceFrame *frame,
       int old_x = object_x(previous, (old_position & 255) | ((old_high & 1) << 8), viewport, old_owner);
       if (old->oam[old_slot * 2 + 1] == attr && old_owner == owner &&
           ((old_high ^ high) & 2) == 0 && abs(old_x - x) <= 32 && abs(old_y - sprite_y) <= 24) {
-        x = (int)round(old_x + alpha * (x - old_x));
-        sprite_y = (int)round(old_y + alpha * (sprite_y - old_y));
+        double from_x = old_x + (owner > 0 ? old_turn->x[owner] : 0);
+        double from_y = old_y + (owner > 0 ? old_turn->y[owner] : 0);
+        x = (int)round(from_x + alpha * (x + shift_x - from_x));
+        sprite_y = (int)round(from_y + alpha * (sprite_y + shift_y - from_y));
+        blended = true;
       }
       }
+    }
+    if (!blended && follows > 0) {
+      x += (int)round(shift_x); sprite_y += (int)round(shift_y);
     }
     int row = (y - sprite_y) & 255;
     if (row >= size) continue;
@@ -679,8 +766,7 @@ static uint32_t colour(const Ppu *p, const uint16_t *palette, uint16_t main,
       if (half) c /= 2;
       if (c > 31) c = 31;
     }
-    c = ((c << 3) | (c >> 2)) * (p->inidisp & 15) / 15;
-    result |= (uint32_t)c << (16 - component * 8);
+    result |= (uint32_t)ppu_brightness_level((unsigned)c, p->inidisp & 15) << (16 - component * 8);
   }
   return result;
 }
@@ -715,6 +801,8 @@ typedef struct FzeroRenderBatch {
   FzeroShip ghost;
   uint16_t ghost_palette[16];
   bool ghost_prompt;
+  double turn, old_turn; /* Radians past each frame's whole heading step. */
+  FzeroTurnShifts shifts, old_shifts;
 } FzeroRenderBatch;
 
 static bool publish_native(SnesHdFrame *jobs, unsigned y, const uint32_t *row, unsigned width) {
@@ -764,7 +852,7 @@ static void render_lines(void *opaque, size_t begin, size_t end, unsigned slot) 
       if (batch->jobs && !publish_native(batch->jobs, y, row, viewport.width)) batch->jobs_ok = false;
       continue;
     }
-    FzeroMode7Line transform = FzeroMode7Transform(scanout->m7matrix, scanout->m7sel, y + 1);
+    FzeroMode7Line transform = FzeroMode7TransformTurned(scanout->m7matrix, scanout->m7sel, y + 1, batch->turn);
     int camera_x = course.camera_x, camera_y = course.camera_y;
     int centre_x = course_centre(scanout->m7matrix, 4);
     int centre_y = course_centre(scanout->m7matrix, 5);
@@ -774,7 +862,7 @@ static void render_lines(void *opaque, size_t begin, size_t end, unsigned slot) 
       Ppu old;
       memcpy(&old, previous->lines[y].registers, PPU_SAVESTATE_REGS_SIZE);
       if ((old.bgmode & 7) == 7) {
-        FzeroMode7Line before = FzeroMode7Transform(old.m7matrix, old.m7sel, y + 1);
+        FzeroMode7Line before = FzeroMode7TransformTurned(old.m7matrix, old.m7sel, y + 1, batch->old_turn);
         /* FzeroMode7Interpolate keeps the current scanline whenever it cannot
          * blend, so the centre and the camera must follow the same decision:
          * measuring a blended texel against an unblended centre, or the other
@@ -792,7 +880,8 @@ static void render_lines(void *opaque, size_t begin, size_t end, unsigned slot) 
       }
     }
     if ((world || results) && !batch->ghost_prompt)
-      sprites(scanout, f, interpolate ? previous : NULL, alpha, y, viewport,
+      sprites(scanout, f, interpolate ? previous : NULL, alpha,
+              &batch->shifts, &batch->old_shifts, y, viewport,
               race_hud, results, object_pixels);
     else
       memset(object_pixels, 0, (size_t)viewport.width * sizeof(*object_pixels));
@@ -909,6 +998,7 @@ static void render_lines(void *opaque, size_t begin, size_t end, unsigned slot) 
       j.control = scanout->m7sel;
       for (unsigned c = 0; c < 8; ++c)
         j.matrix[c] = c < 4 ? scanout->m7matrix[c] : SnesMode7HdSign13(scanout->m7matrix[c]);
+      FzeroMode7TurnMatrix(j.matrix, batch->turn);
       /* Temporal camera selection stays title-owned; spatial reconstruction
        * happens once in the shared frame after all raster rows are captured. */
       if (interpolate && alpha < 1 &&
@@ -916,8 +1006,10 @@ static void render_lines(void *opaque, size_t begin, size_t end, unsigned slot) 
         int16_t old[8];
         memcpy(old, previous->lines[y].registers + offsetof(Ppu, m7matrix), sizeof(old));
         if (previous->lines[y].registers[offsetof(Ppu, m7sel)] == j.control) {
+          double from[4] = {old[0], old[1], old[2], old[3]};
+          FzeroMode7TurnMatrix(from, batch->old_turn);
           for (unsigned c = 0; c < 4; ++c)
-            j.matrix[c] = old[c] + alpha * (j.matrix[c] - old[c]);
+            j.matrix[c] = from[c] + alpha * (j.matrix[c] - from[c]);
           for (unsigned axis = 0; axis < 2; ++axis) {
             unsigned centre = 4 + axis, scroll = 6 + axis;
             int before = SnesMode7HdSign13(old[centre]);
@@ -1046,6 +1138,19 @@ static bool render_frame(FzeroRenderView *view, uint32_t *out, FzeroViewport vie
       batch.ghost.pixels[i] = index <= 15 ? index : 0;
     }
   } else batch.ghost.visible = false;
+  if (world || result_scenery) {
+    batch.turn = turn_fraction(f);
+    batch.shifts = turn_shifts(f);
+    if (interpolate) {
+      batch.old_turn = turn_fraction(previous);
+      batch.old_shifts = turn_shifts(previous);
+    }
+    if (batch.ghost.visible) {
+      double dx, dy;
+      turn_shift(f, batch.ghost.ground_x, batch.ghost.ground_y, &dx, &dy);
+      batch.ghost.x += (int)round(dx); batch.ghost.y += (int)round(dy);
+    }
+  }
   /* Native packet preparation may already be one task in a camera batch.
    * No row pool is needed there; calling even a NULL worker pool would be
    * a nested submission and is deliberately rejected by the shared API. */

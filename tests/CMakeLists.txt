@@ -1,5 +1,7 @@
 # Existing fixtures are opt-in; normal game and release builds do not build them.
 include("${SNESRECOMP_ROOT}/cmake/SnesFixture.cmake")
+set(FZERO_TEST_SHA256 "${SNESRECOMP_ROOT}/runner/src/sha256.c"
+    "${RECOMP_SHARED_CORE_ROOT}/recomp-mod-core/src/rmod_sha256.c")
 add_library(fzero_actor STATIC src/fzero_machine.c src/fzero_actor.c src/fzero_actor_progress.c src/fzero_actor_contact.c src/fzero_actor_tick.c src/fzero_versus.c src/fzero_sound.c src/fzero_traffic.c
     "${SNESRECOMP_ROOT}/runner/src/snes/interp816.c")
 target_include_directories(fzero_actor PUBLIC "${CMAKE_SOURCE_DIR}/src" PRIVATE "${SNESRECOMP_ROOT}/runner/src")
@@ -31,7 +33,8 @@ target_link_libraries(fzero_practice_runtime_tests PRIVATE fzero_practice_ghosts
 add_test(NAME fzero_practice_runtime COMMAND fzero_practice_runtime_tests)
 add_executable(FZeroInspectCourses tools/inspect_courses.c)
 target_link_libraries(FZeroInspectCourses PRIVATE fzero_tracks_fixture)
-add_executable(FZeroImportContent tools/import_content.cpp)
+add_executable(FZeroImportContent tools/import_content.cpp
+    "${SNESRECOMP_ROOT}/runner/src/content_helper.cpp")
 target_link_libraries(FZeroImportContent PRIVATE fzero_tracks_fixture)
 add_library(fzero_video STATIC src/fzero_gameplay_settings.c src/fzero_video.c src/fzero_mode7.c src/fzero_replay.c src/fzero_hdma.c)
 target_include_directories(fzero_video PUBLIC "${CMAKE_SOURCE_DIR}/src" "${SNESRECOMP_ROOT}/runner/src")
@@ -46,8 +49,8 @@ if(BUILD_TESTING)
     # this target has no SDL/audio output and never advances a game frame.
     add_executable(fzero_actor_oracle tests/test_actor_oracle.c
         "${SNESRECOMP_ROOT}/runner/src/snes/interp816.c"
-        "${SNESRECOMP_ROOT}/runner/src/sha256.c")
-    target_include_directories(fzero_actor_oracle PRIVATE "${SNESRECOMP_ROOT}/runner/src")
+        ${FZERO_TEST_SHA256})
+    target_include_directories(fzero_actor_oracle PRIVATE ${SNESRECOMP_RUNNER_INCLUDE_DIRS})
     target_link_libraries(fzero_actor_oracle PRIVATE fzero_actor fzero_camera)
     set(FZERO_TEST_ROM "" CACHE FILEPATH "Private verified stock ROM for actor parity tests")
     if(FZERO_TEST_ROM)
@@ -110,18 +113,18 @@ if(BUILD_TESTING)
     add_test(NAME fzero_callouts COMMAND fzero_callouts_tests)
 endif()
 
-add_executable(FZeroRenderCapture tools/render_capture.c src/fzero_renderer.c)
+add_executable(FZeroRenderCapture tools/render_capture.c tests/ppu_brightness_stub.c src/fzero_renderer.c)
 target_include_directories(FZeroRenderCapture PRIVATE ${SNESRECOMP_RUNNER_INCLUDE_DIRS})
 target_link_libraries(FZeroRenderCapture PRIVATE fzero_video)
 snesrecomp_target_render_workers(FZeroRenderCapture)
-add_executable(FZeroRendererBenchmark tools/benchmark_renderer.c src/fzero_renderer.c)
+add_executable(FZeroRendererBenchmark tools/benchmark_renderer.c tests/ppu_brightness_stub.c src/fzero_renderer.c)
 target_include_directories(FZeroRendererBenchmark PRIVATE ${SNESRECOMP_RUNNER_INCLUDE_DIRS})
 target_link_libraries(FZeroRendererBenchmark PRIVATE fzero_video)
 snesrecomp_target_render_workers(FZeroRendererBenchmark)
 snesrecomp_target_hd_jobs(FZeroRenderCapture)
 snesrecomp_target_hd_jobs(FZeroRendererBenchmark)
 if(BUILD_TESTING)
-    add_executable(fzero_renderer_tests tests/test_renderer.c src/fzero_renderer.c)
+    add_executable(fzero_renderer_tests tests/test_renderer.c tests/ppu_brightness_stub.c src/fzero_renderer.c)
     add_executable(fzero_content_ui_tests tests/test_content_ui.cpp src/fzero_content_ui.cpp)
     set_property(TARGET fzero_content_ui_tests PROPERTY CXX_STANDARD 17)
     target_include_directories(fzero_content_ui_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${RECOMP_UI_ROOT}/src" "${RAPIDJSON_INCLUDE_DIR}")
@@ -150,7 +153,8 @@ snesrecomp_add_fixture(FZeroSNESRecompHeadless FZeroSNESRecomp
     EXCLUDE src/main.c src/fzero_host_diagnostics.c
     SOURCES tests/headless_fixture.c tests/probe_cgp_rules.c tests/fzero_actor_live.c)
 endif()
-add_executable(fzero_deluxe_tests tests/test_deluxe.c tests/deluxe_stubs.c src/fzero_deluxe.c)
+add_executable(fzero_deluxe_tests tests/test_deluxe.c tests/deluxe_stubs.c src/fzero_deluxe.c
+    ${FZERO_TEST_SHA256})
 target_include_directories(fzero_deluxe_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" ${SNESRECOMP_RUNNER_INCLUDE_DIRS})
 target_compile_definitions(fzero_deluxe_tests PRIVATE FZERO_HAS_DELUXE=1)
 snesrecomp_target_content_packs(fzero_deluxe_tests)
