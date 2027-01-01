@@ -561,7 +561,7 @@ or public release archive is replaced by this integration.
 
 F-Zero Forever0.18.0 delivers this qualified implementation in both MSU and
 non-MSU player ZIPs at `G:/Nextcloud/Games/SNES`. Source `c95eec84`, tag
-`v0.18.0`, [release PR22](https://github.com/RetroPortingToolKit/FZeroSNESRecomp/pull/22).
+`v0.18.0`, [release PR22](https://github.com/RetroPortingToolKit/F-ZeroForever/pull/22).
 The release metadata/package-instruction changes preserve the accepted runtime.
 Both copies were independently hashed before removing the0.17.0 pair.
 Each edition contains75 prebuilt courses/source caches; the music edition has

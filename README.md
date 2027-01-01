@@ -170,7 +170,7 @@ Android source remains present; shared Android packaging is not qualified here.
 
 ## Help improve the next lap
 
-Found a problem? [Open an issue](https://github.com/retroportingtoolkit/FZeroSNESRecomp/issues) with your build version, platform, enabled mods, and steps to reproduce it.
+Found a problem? [Open an issue](https://github.com/RetroPortingToolKit/F-ZeroForever/issues) with your build version, platform, enabled mods, and steps to reproduce it.
 
 Reproduce the issue, quit, and run **Collect diagnostics.cmd** (Windows), **Collect diagnostics.sh** (Linux) or **Collect diagnostics.command** (macOS) beside the game. Nothing uploads automatically. Diagnostic archives contain game memory, saves, and local paths; share them privately when appropriate.
 
